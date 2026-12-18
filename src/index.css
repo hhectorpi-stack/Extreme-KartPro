@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Chakra Petch", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-obsidian: #09090b;
+  --color-carbon: #121216;
+  --color-graphite: #1a1a20;
+  --color-chrome: #d4d4d8;
+  --color-race-red: #dc2626;
+  --color-race-red-bright: #ef4444;
+}
+
+:root {
+  color-scheme: dark;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  font-family: var(--font-sans);
+  background-color: #050507;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Sutil patrón de bandera a cuadros estilo racing */
+.checkered-strip {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+}
+
+/* Fibra de carbono sutil para la tarjeta de fidelidad */
+.carbon-surface {
+  background-color: #0e0e12;
+  background-image:
+    radial-gradient(circle at 15% 15%, rgba(220, 38, 38, 0.18), transparent 45%),
+    radial-gradient(circle at 90% 90%, rgba(255, 255, 255, 0.05), transparent 40%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 6px
+    );
+}
+
+.led-red-glow {
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 8px 28px -8px rgba(220, 38, 38, 0.35);
+}
+
+.chrome-border {
+  border-color: rgba(212, 212, 216, 0.12);
+}
+
+/* Scrollbars discretas estilo app móvil */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Animación de banner push */
+@keyframes slideDown {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.animate-push-in {
+  animation: slideDown 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.animate-pulse-soft {
+  animation: pulseSoft 1.8s ease-in-out infinite;
+}
