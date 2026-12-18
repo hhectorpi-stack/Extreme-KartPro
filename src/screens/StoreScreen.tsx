@@ -9,7 +9,7 @@ import { STORE_CATEGORIES, paymentLabel } from '../data/catalog';
 import { useFlash } from '../hooks/useFlash';
 import { formatDateTime } from '../lib/dates';
 import { round2 } from '../lib/pricing';
-import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import { ordersForViewer } from '../state/selectors';
 import type { PaymentMethod, StoreOrder, StoreProduct } from '../types';
 
@@ -111,7 +111,7 @@ const CollectModal: React.FC<{ order: StoreOrder; onClose: () => void }> = ({ or
             </li>
           ))}
         </ul>
-        <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" />
+        <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" amountBrl={order.totalBrl} />
         <FlashMessage flash={flash} />
       </div>
     </Modal>
@@ -119,7 +119,7 @@ const CollectModal: React.FC<{ order: StoreOrder; onClose: () => void }> = ({ or
 };
 
 const CartSheet: React.FC<{ onClose: () => void; onOrdered: (o: StoreOrder) => void }> = ({ onClose, onOrdered }) => {
-  const { data, cart, updateCartQty, checkoutCart, rates, isStaff, session, setLoginOpen } = useApp();
+  const { data, cart, updateCartQty, checkoutCart, isStaff, session, setLoginOpen } = useApp();
   const [method, setMethod] = useState<PaymentMethod>('efectivo_brl');
   const [customerName, setCustomerName] = useState('');
   const { flash, report } = useFlash();
@@ -130,7 +130,7 @@ const CartSheet: React.FC<{ onClose: () => void; onOrdered: (o: StoreOrder) => v
       return product ? { product, qty: ci.qty, lineBrl: round2(product.priceBrl * ci.qty) } : null;
     })
     .filter((r): r is { product: StoreProduct; qty: number; lineBrl: number } => r !== null);
-  const totals = convertFromBrl(round2(rows.reduce((s, r) => s + r.lineBrl, 0)), rates);
+  const totalBrl = round2(rows.reduce((s, r) => s + r.lineBrl, 0));
 
   const checkout = () => {
     if (!isStaff && !session.loggedIn) {
@@ -176,17 +176,9 @@ const CartSheet: React.FC<{ onClose: () => void; onOrdered: (o: StoreOrder) => v
               </div>
             </div>
           ))}
-          <div className="rounded-2xl bg-black/50 border border-zinc-800 p-3 grid grid-cols-3 gap-2 text-center">
-            {[
-              { l: 'Reais', v: formatBrl(totals.brl), c: 'text-white' },
-              { l: 'Dólares', v: formatUsd(totals.usd), c: 'text-emerald-400' },
-              { l: 'Bolívares', v: formatVes(totals.ves), c: 'text-red-400' },
-            ].map((t) => (
-              <div key={t.l}>
-                <div className="text-[10.5px] text-zinc-500">{t.l}</div>
-                <div className={`font-display font-bold text-[14px] ${t.c}`}>{t.v}</div>
-              </div>
-            ))}
+          <div className="rounded-2xl bg-black/50 border border-zinc-800 px-3 py-2.5 flex items-center justify-between">
+            <span className="text-[11.5px] text-zinc-400">Total</span>
+            <span className="font-display font-bold text-[17px] text-white">{formatBrl(totalBrl)}</span>
           </div>
           {isStaff && (
             <>
@@ -194,12 +186,12 @@ const CartSheet: React.FC<{ onClose: () => void; onOrdered: (o: StoreOrder) => v
                 <label htmlFor="pos-name" className={LABEL}>Cliente (opcional)</label>
                 <input id="pos-name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Venta en mostrador" className={INPUT} />
               </div>
-              <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" />
+              <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" amountBrl={totalBrl} />
             </>
           )}
           <FlashMessage flash={flash} />
           <button onClick={checkout} className={`${BTN_PRIMARY} w-full py-3 font-display text-[14px] uppercase tracking-wide`}>
-            {isStaff ? `Cobrar ${formatBrl(totals.brl)}` : session.loggedIn ? 'Pedir y pagar en caja' : 'Entrar para pedir'}
+            {isStaff ? `Cobrar ${formatBrl(totalBrl)}` : session.loggedIn ? 'Pedir y pagar en caja' : 'Entrar para pedir'}
           </button>
         </div>
       )}
@@ -362,7 +354,7 @@ export const StoreScreen: React.FC = () => {
           {products.length === 0 ? (
             <EmptyState icon={<ShoppingBag className="w-8 h-8" />} title="No hay productos en esta categoría" />
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5" data-tour="store-grid">
               {products.map((prod) => {
                 const inCart = cart.find((c) => c.productId === prod.id);
                 const soldOut = prod.stock === 0;
@@ -400,7 +392,7 @@ export const StoreScreen: React.FC = () => {
                       </div>
                       <div className="space-y-1.5">
                         <div className="flex items-end justify-between gap-1">
-                          <PriceDisplay priceBrl={prod.priceBrl} align="left" size="sm" compact />
+                          <PriceDisplay priceBrl={prod.priceBrl} align="left" size="sm" />
                           <span className={`text-[10.5px] ${soldOut ? 'text-red-400' : 'text-zinc-500'}`}>
                             {!prod.active ? 'Oculto' : soldOut ? 'Agotado' : canManage ? `Stock ${prod.stock}` : prod.stock <= 3 ? `Quedan ${prod.stock}` : 'Disponible'}
                           </span>

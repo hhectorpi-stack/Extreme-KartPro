@@ -27,7 +27,7 @@ import { downloadFile, toCsv } from '../lib/csv';
 import { addDaysLocal, formatDateTime } from '../lib/dates';
 import { STAFF_ROLES } from '../lib/pins';
 import { BAYS } from '../lib/queue';
-import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import { summarizeCash } from '../state/selectors';
 import type { CashTransaction, DynamicCoupon, PaymentMethod, StaffRole } from '../types';
 
@@ -60,13 +60,12 @@ function exportTransactions(txs: CashTransaction[], filename: string) {
 // ───────────── Caja ─────────────
 
 const CashTab: React.FC = () => {
-  const { data, rates, today, closeCash } = useApp();
+  const { data, today, closeCash } = useApp();
   const { flash, report } = useFlash();
   const [confirmClose, setConfirmClose] = useState(false);
   const [openClosure, setOpenClosure] = useState<string | null>(null);
   const txs = data.cashTransactions;
   const summary = useMemo(() => summarizeCash(txs), [txs]);
-  const conv = convertFromBrl(summary.totalBrl, rates);
 
   const byOperator = useMemo(() => {
     const map = new Map<string, number>();
@@ -76,15 +75,11 @@ const CashTab: React.FC = () => {
 
   return (
     <div className="space-y-3 print-area">
-      <div className="carbon-surface rounded-2xl border border-red-500/35 p-4 space-y-2.5">
+      <div className="carbon-surface rounded-2xl border border-red-500/35 p-4 space-y-2.5" data-tour="cash-summary">
         <div className="text-[11px] font-bold uppercase tracking-widest text-red-400">Caja abierta</div>
         <div className="font-display font-bold text-[26px] text-white leading-none">{formatBrl(summary.totalBrl)}</div>
         <div className="flex flex-wrap gap-2 text-[12px] text-zinc-300">
-          <span className="text-emerald-400 font-semibold">{formatUsd(conv.usd)}</span>
-          <span aria-hidden>•</span>
-          <span className="text-red-300 font-semibold">{formatVes(conv.ves)}</span>
-          <span aria-hidden>•</span>
-          <span className="text-zinc-400">{summary.count} movimientos</span>
+          <span className="text-zinc-400">{summary.count} movimiento{summary.count === 1 ? '' : 's'}</span>
         </div>
         <p className="text-[11.5px] text-zinc-400">Solo suma dinero realmente cobrado: pagos confirmados, ventas de tienda y abonos.</p>
 

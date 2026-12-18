@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createActions, type BookingFormInput } from '../context/createActions';
+import { buildOverlay, createActions, type BookingFormInput, type OverlayInput } from '../context/createActions';
 import { DEMO_CLIENT_IDS, createInitialAppData } from '../data/demoData';
+import { ROLE_CONFIGS, allowedScreens } from '../data/roles';
 import { DEFAULT_RATES } from '../services/currencyService';
 import type { AuthSession } from '../types';
 import type { AppAction } from './actions';
 import { appReducer } from './reducer';
 import { bookingsForViewer, ordersForViewer, visibleMessages } from './selectors';
-import type { AppData } from './types';
+import { parseAppData } from './storage';
+import { MAX_OVERLAYS, type AppData } from './types';
 
 const staff = (role: AuthSession['role'], name: string): AuthSession => ({ loggedIn: true, name, contact: '', role, clientId: null });
 const ADMIN = staff('admin', 'Admin');
@@ -236,5 +238,151 @@ describe('tienda y caja', () => {
     expect(h.client(debtor.id).balanceOwedBrl).toBeCloseTo(debtor.balanceOwedBrl - 1, 2);
     expect(h.state.cashTransactions[0]).toMatchObject({ type: 'abono', amountBrl: 1 });
     expect(h.actions.payDebt(debtor.id, debtor.balanceOwedBrl + 100, 'pix_brl').ok).toBe(false);
+  });
+});
+
+describe('avisos emergentes', () => {
+  const texto = (title: string): OverlayInput => ({
+    kind: 'texto',
+    title,
+    body: 'Mensaje de prueba',
+    imageSrc: '',
+    linkType: 'ninguno',
+    linkUrl: '',
+    linkScreen: 'reservas',
+    linkLabel: '',
+    audience: 'clientes',
+    animation: 'zoom',
+  });
+
+  it('solo admin y desarrollador publican, y como máximo 3 a la vez', () => {
+    const h = setup(ADMIN);
+    for (const s of [GERENTE, OPERADOR, CARLOS, GUEST]) {
+      h.as(s);
+      expect(h.actions.addOverlay(texto('No debería')).ok).toBe(false);
+    }
+    h.as(ADMIN);
+    expect(h.actions.addOverlay(texto('Uno')).ok).toBe(true);
+    expect(h.actions.addOverlay(texto('Dos')).ok).toBe(true);
+    h.as(DEV);
+    expect(h.actions.addOverlay(texto('Tres')).ok).toBe(true);
+    const cuarto = h.actions.addOverlay(texto('Cuatro'));
+    expect(cuarto.ok).toBe(false);
+    expect(h.state.overlays.map((o) => o.title)).toEqual(['Tres', 'Dos', 'Uno']);
+    expect(h.state.auditLog[0].action).toMatch(/aviso emergente/i);
+
+    // Quitar uno libera un lugar; el operador no puede quitar.
+    const id = h.state.overlays[1].id;
+    h.as(OPERADOR);
+    expect(h.actions.removeOverlay(id).ok).toBe(false);
+    h.as(ADMIN);
+    expect(h.actions.removeOverlay(id).ok).toBe(true);
+    expect(h.actions.addOverlay(texto('Cuatro')).ok).toBe(true);
+    expect(h.state.overlays).toHaveLength(MAX_OVERLAYS);
+  });
+
+  it('un aviso forjado no pasa el reductor aunque se salte las acciones', () => {
+    const h = setup(CARLOS);
+    const built = buildOverlay(texto('Forjado'), { id: 'ov-forjado', now: new Date().toISOString(), by: 'Hacker' });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const meta = { id: 'forjada', now: new Date().toISOString(), today: TODAY };
+    expect(
+      h.dispatch({ type: 'overlay/add', payload: { overlay: built.overlay }, meta: { ...meta, actor: { name: 'Hacker', role: 'gerente', clientId: null } } })
+    ).toBe(false);
+    expect(h.state.overlays).toHaveLength(0);
+  });
+
+  it('valida imagen, textos y enlaces', () => {
+    const meta = { id: 'x', now: new Date().toISOString(), by: 'Admin' };
+    expect(buildOverlay({ ...texto(''), title: '' }, meta).ok).toBe(false);
+    expect(buildOverlay({ ...texto('Hola'), body: '' }, meta).ok).toBe(false);
+    expect(buildOverlay({ ...texto('Hola'), body: 'x'.repeat(281) }, meta).ok).toBe(false);
+    const imagen = { ...texto('Llavero'), kind: 'imagen' as const, body: '' };
+    expect(buildOverlay({ ...imagen, imageSrc: '' }, meta).ok).toBe(false);
+    expect(buildOverlay({ ...imagen, imageSrc: 'javascript:alert(1)' }, meta).ok).toBe(false);
+    expect(buildOverlay({ ...imagen, imageSrc: 'http://inseguro.com/a.jpg' }, meta).ok).toBe(false);
+    expect(buildOverlay({ ...imagen, imageSrc: '/images/keychain.jpeg' }, meta).ok).toBe(true);
+    expect(buildOverlay({ ...texto('Hola'), linkType: 'web', linkUrl: 'javascript:alert(1)' }, meta).ok).toBe(false);
+    const web = buildOverlay({ ...texto('Hola'), linkType: 'web', linkUrl: 'extremekart.com/promo', linkLabel: '' }, meta);
+    expect(web.ok && web.overlay.link).toEqual({ type: 'web', url: 'https://extremekart.com/promo', label: 'Ver más' });
+  });
+
+  it('los datos guardados antes de los avisos se abren sin error', () => {
+    const { overlays: _omit, ...old } = createInitialAppData(new Date());
+    const parsed = parseAppData(JSON.stringify(old));
+    expect(parsed?.overlays).toEqual([]);
+  });
+});
+
+describe('premios: interruptor del panel', () => {
+  it('vienen apagados y solo admin o desarrollador los encienden', () => {
+    const h = setup(ADMIN);
+    expect(h.state.features.rewards).toBe(false);
+    expect(allowedScreens(ROLE_CONFIGS.cliente, h.state.features).has('fidelidad')).toBe(false);
+
+    for (const s of [GERENTE, OPERADOR, CARLOS, GUEST]) {
+      h.as(s);
+      expect(h.actions.setRewardsEnabled(true).ok).toBe(false);
+    }
+    expect(h.state.features.rewards).toBe(false);
+
+    h.as(DEV);
+    expect(h.actions.setRewardsEnabled(true).ok).toBe(true);
+    expect(h.state.features.rewards).toBe(true);
+    expect(h.state.auditLog[0].action).toMatch(/Encendió los premios/);
+    expect(allowedScreens(ROLE_CONFIGS.cliente, h.state.features).has('fidelidad')).toBe(true);
+
+    h.as(ADMIN);
+    expect(h.actions.setRewardsEnabled(false).ok).toBe(true);
+    expect(h.state.auditLog[0].action).toMatch(/Apagó los premios/);
+    // Repetir el mismo valor no ensucia la bitácora.
+    const logs = h.state.auditLog.length;
+    expect(h.actions.setRewardsEnabled(false).ok).toBe(true);
+    expect(h.state.auditLog).toHaveLength(logs);
+  });
+
+  it('una acción forjada no los enciende', () => {
+    const h = setup(CARLOS);
+    const meta = { id: 'forjada', now: new Date().toISOString(), today: TODAY, actor: { name: 'Hacker', role: 'gerente' as const, clientId: null } };
+    expect(h.dispatch({ type: 'features/setRewards', payload: { enabled: true }, meta })).toBe(false);
+    expect(h.state.features.rewards).toBe(false);
+  });
+
+  it('los datos guardados antes del interruptor se abren con premios apagados', () => {
+    const { features: _omit, ...old } = createInitialAppData(new Date());
+    expect(parseAppData(JSON.stringify(old))?.features).toEqual({ rewards: false });
+  });
+});
+
+describe('roles y navegación', () => {
+  it('todos entran al inicio y el personal tiene su botón Panel en el centro', () => {
+    for (const role of Object.keys(ROLE_CONFIGS) as Array<keyof typeof ROLE_CONFIGS>) {
+      const config = ROLE_CONFIGS[role];
+      expect(config.defaultScreen, role).toBe('inicio');
+      expect(config.bottomNav, role).toHaveLength(5);
+      const center = config.bottomNav[2];
+      if (role === 'cliente') expect(center.id).toBe('reservas');
+      else expect(center).toMatchObject({ id: 'dashboard', label: 'Panel' });
+    }
+  });
+
+  it('los ajustes manuales de tasas son solo del desarrollador', () => {
+    for (const role of Object.keys(ROLE_CONFIGS) as Array<keyof typeof ROLE_CONFIGS>) {
+      expect(ROLE_CONFIGS[role].permissions.canAdjustRatesManually, role).toBe(role === 'developer');
+    }
+  });
+});
+
+describe('pago en caja', () => {
+  it('el cliente reserva sin elegir método y el admin lo indica al cobrar', () => {
+    const h = setup(CARLOS);
+    const res = h.actions.createBooking(bookingInput({ clientId: DEMO_CLIENT_IDS.carlos, paymentMethod: undefined }));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.booking.paymentMethod).toBeUndefined();
+    h.as(ADMIN);
+    expect(h.actions.confirmPayment(res.booking.id, 'pix_brl')).toMatchObject({ ok: true, stampAwarded: true });
+    expect(h.state.cashTransactions[0]).toMatchObject({ refId: res.booking.id, paymentMethod: 'pix_brl' });
   });
 });

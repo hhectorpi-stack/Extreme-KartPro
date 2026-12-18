@@ -15,7 +15,7 @@ import type { ClientRecord } from '../types';
 const RewardsCatalog: React.FC<{ client: ClientRecord | null; onRedeem?: (rewardId: string) => void }> = ({ client, onRedeem }) => {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   return (
-    <section className="space-y-2.5">
+    <section className="space-y-2.5" data-tour="rewards">
       <div className="flex items-center gap-1.5">
         <Award className="w-4 h-4 text-red-400" />
         <h2 className="font-display font-bold text-[16px] text-white">Catálogo de premios</h2>

@@ -1,3 +1,5 @@
+import { watchForUpdates } from './swUpdate';
+
 export type PushPermissionState = NotificationPermission | 'unsupported';
 
 const ICON = '/icons/icon-192.png';
@@ -28,7 +30,9 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
       await Promise.all(regs.map((r) => r.unregister()));
       return null;
     }
-    return await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    watchForUpdates(reg);
+    return reg;
   } catch {
     return null;
   }
@@ -55,6 +59,9 @@ function getAudio(): AudioContext | null {
 
 function vibrate(pattern: number | number[]): void {
   try {
+    // El navegador bloquea la vibración hasta que la persona toca la pantalla.
+    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (activation && !activation.hasBeenActive) return;
     if ('vibrate' in navigator) navigator.vibrate(pattern);
   } catch {
     // sin vibración

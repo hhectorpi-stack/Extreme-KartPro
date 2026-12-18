@@ -3,6 +3,8 @@ import type {
   AuthSession,
   AutomatedAlertRule,
   AppMessage,
+  AppFeatures,
+  AppOverlay,
   BirthdayPromoConfig,
   Booking,
   CashClosure,
@@ -40,7 +42,13 @@ export interface AppData {
   messages: AppMessage[];
   products: StoreProduct[];
   storeOrders: StoreOrder[];
+  /** Avisos emergentes publicados (máximo MAX_OVERLAYS). */
+  overlays: AppOverlay[];
+  /** Funciones encendidas o apagadas desde el panel. */
+  features: AppFeatures;
 }
+
+export const DEFAULT_FEATURES: AppFeatures = { rewards: false };
 
 /** Datos del negocio (lo que cambia al activar/apagar el modo demo). */
 export type BusinessData = Omit<AppData, 'version' | 'demoMode' | 'session' | 'displayCurrency'>;
@@ -74,3 +82,4 @@ export const GUEST_SESSION: AuthSession = {
 export const MAX_AUDIT_ENTRIES = 300;
 export const MAX_MESSAGES = 300;
 export const MAX_CLOSURES = 60;
+export const MAX_OVERLAYS = 3;

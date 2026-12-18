@@ -72,3 +72,12 @@ export function estimateWaitMin(queue: Booking[]): number {
   const busyPenalty = inBay.length >= BAY_COUNT ? 15 : 0;
   return Math.round(pendingMinutes / BAY_COUNT) + busyPenalty;
 }
+
+const COUNT_WORDS = ['', 'Un', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez'];
+
+/** «Dos vehículos delante de ti»: lo único que el cliente ve de la cola ajena. */
+export function vehiclesAheadText(count: number): string {
+  if (count <= 0) return 'No hay vehículos delante de ti';
+  const word = count < COUNT_WORDS.length ? COUNT_WORDS[count] : String(count);
+  return `${word} vehículo${count === 1 ? '' : 's'} delante de ti`;
+}

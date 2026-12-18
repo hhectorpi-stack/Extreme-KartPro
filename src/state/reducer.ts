@@ -3,6 +3,8 @@ import type { AppAction } from './actions';
 import * as bookings from './reducers/bookings';
 import * as clients from './reducers/clients';
 import * as commerce from './reducers/commerce';
+import * as overlays from './reducers/overlays';
+import * as features from './reducers/features';
 import * as system from './reducers/system';
 import type { AppData } from './types';
 
@@ -35,6 +37,9 @@ const REQUIRED: Partial<Record<AppAction['type'], keyof RolePermission>> = {
   'staff/assignBay': 'canManageCash',
   'alert/toggle': 'canRunAlerts',
   'alert/run': 'canRunAlerts',
+  'overlay/add': 'canManageOverlays',
+  'overlay/remove': 'canManageOverlays',
+  'features/setRewards': 'canManageRewards',
 };
 
 const OPEN_TO_ALL = new Set<AppAction['type']>([
@@ -183,6 +188,13 @@ function apply(state: AppData, action: AppAction): AppData {
       return system.markAllRead(state, action);
     case 'chat/send':
       return system.chatSend(state, action);
+
+    case 'overlay/add':
+      return overlays.addOverlay(state, action);
+    case 'overlay/remove':
+      return overlays.removeOverlay(state, action);
+    case 'features/setRewards':
+      return features.setRewards(state, action);
 
     default: {
       const unreachable: never = action;

@@ -184,7 +184,7 @@ export const AuditLogScreen: React.FC = () => {
         ))}
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2" data-tour="audit">
         {filtered.length === 0 && <EmptyState icon={<History className="w-8 h-8" />} title="No hay registros con ese filtro" />}
         {filtered.slice(0, 150).map((entry) => {
           const actorCfg = ROLE_CONFIGS[entry.actorRole];

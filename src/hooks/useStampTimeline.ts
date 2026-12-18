@@ -24,7 +24,21 @@ export interface StampView {
   announce: string; // texto para lectores de pantalla
 }
 
-function readSeen(clientId: string): number | undefined {
+/**
+ * Lo visto durante la presentación guiada queda solo en memoria: así la demo
+ * puede repetir la animación y nunca altera lo que vio el cliente real.
+ */
+const memorySeen = new Map<string, number>();
+export function resetPresentationSeen(): void {
+  memorySeen.clear();
+}
+/** Presentación: fija cuántos lavados "ya vio" el cliente, para que el siguiente sello se anime. */
+export function rememberPresentationSeen(clientId: string, totalWashes: number): void {
+  memorySeen.set(clientId, totalWashes);
+}
+
+function readSeen(clientId: string, ephemeral: boolean): number | undefined {
+  if (ephemeral) return memorySeen.get(clientId);
   try {
     const raw = localStorage.getItem(SEEN_KEY);
     const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
@@ -34,7 +48,11 @@ function readSeen(clientId: string): number | undefined {
   }
 }
 
-function writeSeen(clientId: string, totalWashes: number): void {
+function writeSeen(clientId: string, totalWashes: number, ephemeral: boolean): void {
+  if (ephemeral) {
+    memorySeen.set(clientId, totalWashes);
+    return;
+  }
   try {
     const raw = localStorage.getItem(SEEN_KEY);
     const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
@@ -75,9 +93,9 @@ export function planStamps(stamps: number, newStamps: number): { from: number; s
 }
 
 /** Qué hay que mostrar y animar al abrir la tarjeta. */
-function plan(clientId: string, stamps: number, totalWashes: number, animate: boolean) {
+function plan(clientId: string, stamps: number, totalWashes: number, animate: boolean, ephemeral: boolean) {
   if (!animate) return { from: stamps, steps: [] as Step[], intro: false };
-  const seen = readSeen(clientId);
+  const seen = readSeen(clientId, ephemeral);
   if (seen === undefined) {
     // Primera vez en este dispositivo: los sellos que ya tiene entran uno tras otro, sin sonido.
     const steps: Step[] = Array.from({ length: stamps }, (_, i) => ({ kind: 'stamp', cell: i + 1, sound: false }));
@@ -91,10 +109,11 @@ export function useStampTimeline(
   clientId: string,
   stamps: number,
   totalWashes: number,
-  animate = true
+  animate = true,
+  ephemeral = false
 ): StampView {
   const [view, setView] = useState<StampView>(() => ({
-    shown: plan(clientId, stamps, totalWashes, animate && !prefersReducedMotion()).from,
+    shown: plan(clientId, stamps, totalWashes, animate && !prefersReducedMotion(), ephemeral).from,
     slamCell: null,
     slamKey: 0,
     celebrate: false,
@@ -104,9 +123,9 @@ export function useStampTimeline(
 
   useEffect(() => {
     const reduced = prefersReducedMotion();
-    const { from, steps, intro } = plan(clientId, stamps, totalWashes, animate && !reduced);
+    const { from, steps, intro } = plan(clientId, stamps, totalWashes, animate && !reduced, ephemeral);
     const done = () => {
-      if (animate) writeSeen(clientId, totalWashes);
+      if (animate) writeSeen(clientId, totalWashes, ephemeral);
     };
 
     if (steps.length === 0) {
@@ -152,7 +171,7 @@ export function useStampTimeline(
     });
 
     return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [clientId, stamps, totalWashes, animate]);
+  }, [clientId, stamps, totalWashes, animate, ephemeral]);
 
   return view;
 }

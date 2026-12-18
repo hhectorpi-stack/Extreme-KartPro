@@ -27,7 +27,12 @@ export interface RatesApi {
  * pasaron más de 15 min. Lo que llega de la API se mezcla con el estado más
  * reciente, así un ajuste manual hecho durante la consulta no se pierde.
  */
-export function useRates(opts: { canEdit: () => boolean; onAudit: (entry: AuditInput) => void }): RatesApi {
+export function useRates(opts: {
+  canEdit: () => boolean;
+  /** Divisor y tasas fijas a mano: solo desarrollador. */
+  canAdjust: () => boolean;
+  onAudit: (entry: AuditInput) => void;
+}): RatesApi {
   const [rates, setRates] = useState<ExchangeRates>(loadCachedRates);
   const [ratesLoading, setRatesLoading] = useState(false);
   const ratesRef = useRef(rates);
@@ -72,8 +77,9 @@ export function useRates(opts: { canEdit: () => boolean; onAudit: (entry: AuditI
   }, [updateRatesNow]);
 
   /** Cambio manual: valida permiso, aplica y deja constancia en la bitácora (fuera del actualizador de estado). */
-  const edit = useCallback((patch: Partial<ExchangeRates>, audit: AuditInput | null) => {
+  const edit = useCallback((patch: Partial<ExchangeRates>, audit: AuditInput | null, manual = true) => {
     if (!optsRef.current.canEdit()) return;
+    if (manual && !optsRef.current.canAdjust()) return;
     setRates((prev) => ({ ...prev, ...patch }));
     if (audit) optsRef.current.onAudit(audit);
   }, []);
@@ -90,7 +96,8 @@ export function useRates(opts: { canEdit: () => boolean; onAudit: (entry: AuditI
           target: 'Tasas internas',
           oldValue: prev.venMode === 'oficial' ? 'BCV Oficial' : 'Paralelo',
           newValue: mode === 'oficial' ? 'BCV Oficial' : 'Paralelo',
-        }
+        },
+        false
       );
     },
     [edit]
@@ -153,7 +160,7 @@ export function useRates(opts: { canEdit: () => boolean; onAudit: (entry: AuditI
   );
 
   const resetRatesToApi = useCallback(async () => {
-    if (!optsRef.current.canEdit()) return;
+    if (!optsRef.current.canEdit() || !optsRef.current.canAdjust()) return;
     edit(
       { divisor: DEFAULT_DIVISOR, manualVesOverride: null, manualBrlOverride: null },
       {

@@ -1,4 +1,5 @@
 import type {
+  AppOverlay,
   AuditLogEntry,
   AuthSession,
   BirthdayPromoConfig,
@@ -50,7 +51,7 @@ export type AppAction =
   | Act<'client/update', { clientId: string; patch: ClientPatch }>
   | Act<'debt/add', { clientId: string; amountBrl: number; note?: string }>
   | Act<'debt/pay', { clientId: string; amountBrl: number; method: PaymentMethod }>
-  | Act<'debt/remind', { clientId: string; equivalents: string }>
+  | Act<'debt/remind', { clientId: string }>
   // Tienda y caja
   | Act<'store/checkout', { order: StoreOrder }>
   | Act<'store/collect', { orderId: string; method: PaymentMethod }>
@@ -69,6 +70,10 @@ export type AppAction =
   // Mensajes
   | Act<'message/markRead', { id: string }>
   | Act<'message/markAllRead', { ids: string[] }>
-  | Act<'chat/send', { clientId: string; text: string; reply: string }>;
+  | Act<'chat/send', { clientId: string; text: string; reply: string }>
+  // Avisos emergentes
+  | Act<'overlay/add', { overlay: AppOverlay }>
+  | Act<'overlay/remove', { id: string }>
+  | Act<'features/setRewards', { enabled: boolean }>;
 
 export type ActionOf<T extends AppAction['type']> = Extract<AppAction, { type: T }>;

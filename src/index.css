@@ -173,14 +173,6 @@ body,
   line-height: 1;
 }
 
-.member-card__tier {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: max(10px, 2.6cqw);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
 .member-card__caption {
   font-size: max(10px, 2.15cqw);
   letter-spacing: 0.14em;
@@ -207,9 +199,12 @@ body,
 }
 
 .member-card__id {
-  font-size: 3.5cqw;
-  letter-spacing: 0.2em;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: max(9.5px, 2.5cqw);
+  letter-spacing: 0.24em;
   line-height: 1.1;
+  color: rgba(244, 244, 245, 0.5);
 }
 
 .member-card__grid {
@@ -382,4 +377,138 @@ body,
   .no-print {
     display: none !important;
   }
+}
+
+/* ───────────── Avisos emergentes (overlays) ───────────── */
+.overlay-backdrop {
+  animation: overlay-fade 260ms ease-out both;
+}
+.overlay-in-zoom {
+  animation: overlay-zoom 560ms cubic-bezier(0.18, 0.9, 0.32, 1.18) both;
+}
+.overlay-in-deslizar {
+  animation: overlay-slide 620ms cubic-bezier(0.2, 0.9, 0.3, 1.12) both;
+}
+.overlay-in-giro {
+  animation: overlay-spin 720ms cubic-bezier(0.2, 0.85, 0.3, 1.1) both;
+  transform-origin: center;
+}
+@keyframes overlay-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes overlay-zoom {
+  0% { opacity: 0; transform: scale(0.55); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes overlay-slide {
+  0% { opacity: 0; transform: translateY(70vh); }
+  65% { opacity: 1; transform: translateY(-3%); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes overlay-spin {
+  0% { opacity: 0; transform: perspective(900px) rotateY(-80deg) scale(0.8); }
+  70% { opacity: 1; transform: perspective(900px) rotateY(8deg) scale(1.02); }
+  100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-in-zoom,
+  .overlay-in-deslizar,
+  .overlay-in-giro {
+    animation: overlay-fade 200ms ease-out both;
+  }
+}
+
+/* ───────────── Presentación guiada ───────────── */
+.tour-hole {
+  position: fixed;
+  border-radius: 18px;
+  box-shadow: 0 0 0 9999px rgba(3, 3, 6, 0.74);
+  pointer-events: none;
+  transition: top 0.32s ease, left 0.32s ease, width 0.32s ease, height 0.32s ease;
+}
+.tour-hole::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid rgba(239, 68, 68, 0.95);
+  animation: tour-ring 1.7s ease-out infinite;
+}
+.tour-dim {
+  background: rgba(3, 3, 6, 0.74);
+  animation: overlay-fade 0.25s ease-out both;
+}
+.tour-card {
+  animation: tour-card-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes tour-ring {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  100% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+}
+@keyframes tour-card-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole,
+  .tour-hole::after,
+  .tour-dim,
+  .tour-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ───────────── Texto deslizante (panel) ───────────── */
+.marquee {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.marquee__track {
+  display: block;
+}
+.marquee:not(.marquee--moving) .marquee__copy {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marquee--moving {
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+.marquee--moving .marquee__track {
+  display: inline-flex;
+  animation: marquee-slide linear infinite;
+}
+.marquee--moving .marquee__copy {
+  flex-shrink: 0;
+  padding-right: 2.5rem;
+}
+.marquee--moving:hover .marquee__track {
+  animation-play-state: paused;
+}
+@keyframes marquee-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Avisos del sistema (actualización, notificaciones) */
+.toast-in {
+  animation: toast-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in { animation: none; }
+}
+
+/* Marco del teléfono: recorta sin ser desplazable. Con `hidden`, enfocar un campo o
+   `scrollIntoView` podían correr el marco entero y dejar la barra inferior a media pantalla. */
+.app-frame {
+  overflow: hidden;
+  overflow: clip;
 }

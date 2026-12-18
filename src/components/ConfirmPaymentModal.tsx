@@ -4,7 +4,7 @@ import { useApp } from '../context/app-context';
 import { STAGE_LABELS } from '../data/catalog';
 import { useFlash } from '../hooks/useFlash';
 import { STAMPS_PER_CARD } from '../lib/loyalty';
-import { formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import type { PaymentMethod } from '../types';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { BTN_PRIMARY, BTN_SECONDARY } from './styles';
@@ -24,7 +24,7 @@ export const ConfirmPaymentModal: React.FC = () => {
   if (!booking || !can('canConfirmPayments')) return null;
 
   const client = data.clients.find((c) => c.id === booking.clientId);
-  const chosen = method ?? booking.paymentMethod;
+  const chosen = method ?? booking.paymentMethod ?? null;
   const willStamp = !!client && booking.totalBrl > 0;
   const close = () => {
     setPaymentBookingId(null);
@@ -33,6 +33,7 @@ export const ConfirmPaymentModal: React.FC = () => {
   };
 
   const confirm = () => {
+    if (!chosen) return;
     const res = confirmPayment(booking.id, chosen);
     if (!report(res)) return;
     if (res.ok && res.stampAwarded && client) {
@@ -64,8 +65,8 @@ export const ConfirmPaymentModal: React.FC = () => {
             <button onClick={close} className={`${BTN_SECONDARY} py-2.5 text-[13px]`}>
               Cancelar
             </button>
-            <button onClick={confirm} className={`${BTN_PRIMARY} py-2.5 text-[13px]`}>
-              Confirmar {formatBrl(booking.totalBrl)}
+            <button onClick={confirm} disabled={!chosen} className={`${BTN_PRIMARY} py-2.5 text-[13px] disabled:opacity-45`}>
+              {chosen ? `Confirmar ${formatBrl(booking.totalBrl)}` : 'Elige cómo pagó'}
             </button>
           </div>
         )
@@ -100,9 +101,6 @@ export const ConfirmPaymentModal: React.FC = () => {
               <span className="text-zinc-500">Total</span>
               <span className="text-right">
                 <span className="block font-display font-bold text-[18px] text-white">{formatBrl(booking.totalBrl)}</span>
-                <span className="block text-[11px] text-zinc-400">
-                  {formatUsd(booking.totalUsd)} · {formatVes(booking.totalVes)}
-                </span>
               </span>
             </div>
           </div>
@@ -122,7 +120,7 @@ export const ConfirmPaymentModal: React.FC = () => {
             </span>
           </div>
 
-          <PaymentMethodPicker value={chosen} onChange={setMethod} label="¿Cómo pagó?" />
+          <PaymentMethodPicker value={chosen} onChange={setMethod} label="¿Cómo pagó?" amountBrl={booking.totalBrl} />
           <FlashMessage flash={flash} />
         </div>
       )}

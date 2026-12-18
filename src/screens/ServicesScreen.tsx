@@ -5,10 +5,10 @@ import { FlashMessage } from '../components/ui';
 import { useApp } from '../context/app-context';
 import { useFlash } from '../hooks/useFlash';
 import { ADDONS_CATALOG, SERVICE_CATEGORIES } from '../data/catalog';
-import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 
 export const ServicesScreen: React.FC = () => {
-  const { data, updateServicePrice, can, goToBookingWithService, rates } = useApp();
+  const { data, updateServicePrice, can, goToBookingWithService } = useApp();
   const services = data.services;
   const canEditServices = can('canEditServices');
   const { flash, report } = useFlash();
@@ -39,7 +39,7 @@ export const ServicesScreen: React.FC = () => {
           Menú de Servicios
         </h1>
         <p className="text-[11px] text-zinc-400 mt-0.5">
-          Precios de referencia en Reais, Dólares y Bolívares
+          Precios en reais. En caja puedes pagar en R$, $ o Bs.
         </p>
       </div>
 
@@ -219,7 +219,6 @@ export const ServicesScreen: React.FC = () => {
         </div>
         <div className="grid grid-cols-2 gap-2">
           {ADDONS_CATALOG.map((addon) => {
-            const c = convertFromBrl(addon.priceBrl, rates);
             return (
               <div
                 key={addon.id}
@@ -231,10 +230,7 @@ export const ServicesScreen: React.FC = () => {
                 </div>
                 <div className="pt-1 border-t border-zinc-800/80">
                   <div className="text-[12px] font-display font-bold text-red-400">
-                    +{formatBrl(c.brl)}
-                  </div>
-                  <div className="text-[10.5px] text-zinc-500">
-                    {formatUsd(c.usd)} · {formatVes(c.ves)}
+                    +{formatBrl(addon.priceBrl)}
                   </div>
                 </div>
               </div>

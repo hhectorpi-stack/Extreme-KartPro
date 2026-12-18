@@ -23,7 +23,7 @@ import type {
   VehicleTypeId,
   WashStage,
 } from '../types';
-import { DATA_VERSION, type AppData, type BusinessData } from '../state/types';
+import { DATA_VERSION, DEFAULT_FEATURES, type AppData, type BusinessData } from '../state/types';
 
 /**
  * 20 servicios de demostración que se activan/desactivan con "Modo demo"
@@ -783,6 +783,8 @@ export function createDemoData(now: Date = new Date()): BusinessData {
     messages,
     products,
     storeOrders,
+    overlays: [],
+    features: { ...DEFAULT_FEATURES },
   };
 }
 
@@ -803,6 +805,8 @@ export function createCleanBusinessData(): BusinessData {
     messages: [],
     products: BASE_STORE_PRODUCTS.map((p) => ({ ...p, stock: 0 })),
     storeOrders: [],
+    overlays: [],
+    features: { ...DEFAULT_FEATURES },
   };
 }
 

@@ -4,19 +4,22 @@ import { ROLE_CONFIGS, type RolePermission } from '../data/roles';
 import { normalizeCode } from '../lib/coupons';
 import { addDaysLocal, formatHHMM, minutesOfDay, todayLocal, yearOf } from '../lib/dates';
 import { generateClientId, newId, uniqueCode } from '../lib/ids';
+import { MAX_OVERLAY_IMAGE_CHARS } from '../lib/image';
+import { isSafeImageSrc, safeWebUrl } from '../lib/links';
 import { PIN_PATTERN, hasStaffPin, setStaffPin, verifyStaffPin } from '../lib/pins';
 import { pinLockRemainingMs, registerPinFailure, resetPinFailures } from '../lib/pinLockout';
 import { convertWithSnapshot, round2, snapshotFromRates } from '../lib/pricing';
 import { BAY_COUNT, freeBays, isInBay, slotState } from '../lib/queue';
-import { convertFromBrl, formatUsd, formatVes } from '../services/currencyService';
+import { convertFromBrl } from '../services/currencyService';
 import type { ClientPatch } from '../state/actions';
 import type { AppAction } from '../state/actions';
 import { quoteBooking } from '../state/bookingQuote';
 import { autoReply } from '../state/chatBot';
 import { stockProblem } from '../state/reducers/commerce';
 import { findClientByPhone, isStaffSession, normalizePhone, visibleMessages } from '../state/selectors';
-import type { ActionMeta, AppData } from '../state/types';
+import { MAX_OVERLAYS, type ActionMeta, type AppData } from '../state/types';
 import type {
+  AppOverlay,
   AuditLogEntry,
   Booking,
   ClientRecord,
@@ -27,6 +30,10 @@ import type {
   RewardGrant,
   StaffRole,
   StoreCartItem,
+  OverlayAnimation,
+  OverlayAudience,
+  OverlayKind,
+  OverlayScreen,
   StoreOrder,
   VehicleTypeId,
 } from '../types';
@@ -60,7 +67,8 @@ export interface BookingFormInput {
   vehicleColor: string;
   date: string;
   timeSlot: string;
-  paymentMethod: PaymentMethod;
+  /** Solo si lo indica el personal; al cliente no se le pregunta (lo resuelve caja). */
+  paymentMethod?: PaymentMethod;
   couponCode: string | null;
   useFreeWash: boolean;
   notes: string;
@@ -86,6 +94,75 @@ export interface CouponInput {
   serviceId?: string;
   maxUses: number | null;
   expiresAt: string;
+}
+
+export interface OverlayInput {
+  kind: OverlayKind;
+  title: string;
+  body: string;
+  imageSrc: string;
+  linkType: 'ninguno' | 'web' | 'pantalla';
+  linkUrl: string;
+  linkScreen: OverlayScreen;
+  linkLabel: string;
+  audience: OverlayAudience;
+  animation: OverlayAnimation;
+}
+
+export const OVERLAY_SCREENS: Array<{ id: OverlayScreen; label: string }> = [
+  { id: 'reservas', label: 'Reservar' },
+  { id: 'servicios', label: 'Servicios' },
+  { id: 'fidelidad', label: 'Premios' },
+  { id: 'tienda', label: 'Tienda' },
+  { id: 'cola', label: 'Cola en vivo' },
+  { id: 'mensajes', label: 'Mensajes' },
+];
+
+/**
+ * Valida y arma un aviso emergente. Exportada para usarla también en la vista
+ * previa (muestra exactamente lo que se publicaría).
+ */
+export function buildOverlay(input: OverlayInput, meta: { id: string; now: string; by: string }): Result<{ overlay: AppOverlay }> {
+  const title = input.title.trim();
+  const body = input.body.trim();
+  if (input.kind === 'texto') {
+    if (!title) return fail('Escribe el título del aviso.');
+    if (!body) return fail('Escribe el mensaje del aviso.');
+  } else {
+    if (!input.imageSrc) return fail('Sube una imagen o pega su enlace https.');
+    if (!isSafeImageSrc(input.imageSrc)) return fail('La imagen debe ser un archivo subido o un enlace https.');
+    if (input.imageSrc.length > MAX_OVERLAY_IMAGE_CHARS) return fail('La imagen es demasiado pesada.');
+    if (!title) return fail('Describe la imagen en una frase (la leen los lectores de pantalla).');
+  }
+  if (title.length > 80) return fail('El título admite hasta 80 caracteres.');
+  if (body.length > 280) return fail('El mensaje admite hasta 280 caracteres.');
+
+  let link: AppOverlay['link'];
+  const label = input.linkLabel.trim().slice(0, 30) || 'Ver más';
+  if (input.linkType === 'web') {
+    const url = safeWebUrl(input.linkUrl);
+    if (!url) return fail('El enlace debe ser una dirección web válida (https://…).');
+    link = { type: 'web', url, label };
+  } else if (input.linkType === 'pantalla') {
+    if (!OVERLAY_SCREENS.some((s) => s.id === input.linkScreen)) return fail('Elige a qué pantalla lleva el botón.');
+    link = { type: 'pantalla', screen: input.linkScreen, label };
+  }
+
+  return {
+    ok: true,
+    overlay: {
+      id: meta.id,
+      kind: input.kind,
+      title,
+      body: body || undefined,
+      imageSrc: input.kind === 'imagen' ? input.imageSrc : undefined,
+      link,
+      audience: input.audience,
+      animation: input.animation,
+      createdAt: meta.now,
+      createdBy: meta.by,
+    },
+  };
 }
 
 type AuditInput = Omit<AuditLogEntry, 'id' | 'timestamp' | 'actorName' | 'actorRole'>;
@@ -586,9 +663,7 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
     if (!can('canManageDebts')) return DENIED;
     const c = getState().clients.find((x) => x.id === clientId);
     if (!c || c.balanceOwedBrl <= 0) return fail('Ese cliente no tiene deuda.');
-    const conv = convertFromBrl(c.balanceOwedBrl, getRates());
-    const equivalents = `${formatUsd(conv.usd)} · ${formatVes(conv.ves)}`;
-    return run({ type: 'debt/remind', payload: { clientId, equivalents }, meta: meta() });
+    return run({ type: 'debt/remind', payload: { clientId }, meta: meta() });
   };
 
   // ───────────── Tienda y caja ─────────────
@@ -722,6 +797,31 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
   const clearAuditLog = (): Result =>
     can('canViewSystemTools') ? run({ type: 'audit/clear', meta: meta() }) : DENIED;
 
+  // ───────────── Avisos emergentes ─────────────
+
+  const addOverlay = (input: OverlayInput): Result<{ overlay: AppOverlay }> => {
+    if (!can('canManageOverlays')) return DENIED;
+    if (getState().overlays.length >= MAX_OVERLAYS) {
+      return fail(`Ya hay ${MAX_OVERLAYS} avisos publicados. Quita uno para publicar otro.`);
+    }
+    const m = meta();
+    const built = buildOverlay(input, { id: m.id, now: m.now, by: m.actor.name });
+    if (!built.ok) return built;
+    const res = run({ type: 'overlay/add', payload: { overlay: built.overlay }, meta: m });
+    return res.ok ? built : res;
+  };
+
+  // ───────────── Funciones del negocio ─────────────
+
+  const setRewardsEnabled = (enabled: boolean): Result => {
+    if (!can('canManageRewards')) return DENIED;
+    if (getState().features.rewards === enabled) return { ok: true };
+    return run({ type: 'features/setRewards', payload: { enabled }, meta: meta() });
+  };
+
+  const removeOverlay = (id: string): Result =>
+    can('canManageOverlays') ? run({ type: 'overlay/remove', payload: { id }, meta: meta() }, 'Ese aviso ya no existe.') : DENIED;
+
   return {
     recordAudit,
     loginClient,
@@ -770,6 +870,9 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
     markAllRead,
     sendChat,
     clearAuditLog,
+    addOverlay,
+    removeOverlay,
+    setRewardsEnabled,
   };
 }
 

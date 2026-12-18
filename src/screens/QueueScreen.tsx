@@ -7,15 +7,11 @@ import { normalizePlate } from '../context/createActions';
 import { STAGE_LABELS, STAGE_ORDER, VEHICLE_TYPES, vehicleMultiplier } from '../data/catalog';
 import { useFlash } from '../hooks/useFlash';
 import { canUseFreeWash } from '../lib/loyalty';
-import { BAYS, BAY_COUNT, compareQueueOrder, estimateWaitMin, freeBays, isInBay, isInQueue } from '../lib/queue';
+import { BAYS, BAY_COUNT, compareQueueOrder, estimateWaitMin, freeBays, isInBay, isInQueue, vehiclesAheadText } from '../lib/queue';
 import { formatBrl } from '../services/currencyService';
 import { findClientByPlate } from '../state/selectors';
 import type { Booking, VehicleTypeId } from '../types';
 
-function maskPlate(plate: string): string {
-  if (plate.length <= 3) return plate;
-  return `${plate.slice(0, 2)}•••${plate.slice(-2)}`;
-}
 
 const NEXT_LABEL: Partial<Record<Booking['stage'], string>> = {
   en_espera: 'Pasar a lavado',
@@ -143,7 +139,8 @@ const WalkInForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   );
 };
 
-const QueueItem: React.FC<{ booking: Booking; position: number; manage: boolean; mine: boolean }> = ({ booking: bk, position, manage, mine }) => {
+/** Un vehículo de la cola, con sus controles (solo personal). */
+const QueueItem: React.FC<{ booking: Booking; position: number; manage: boolean }> = ({ booking: bk, position, manage }) => {
   const { data, advanceStage, markReady, assignBay, can, setPaymentBookingId } = useApp();
   const { flash, report } = useFlash();
   const waiting = bk.stage === 'en_espera';
@@ -153,9 +150,7 @@ const QueueItem: React.FC<{ booking: Booking; position: number; manage: boolean;
 
   return (
     <article
-      className={`rounded-2xl border p-3 space-y-2 ${
-        mine ? 'bg-red-950/30 border-red-500/60' : waiting ? 'bg-[#121216] border-zinc-800' : 'bg-[#15151b] border-red-500/35'
-      }`}
+      className={`rounded-2xl border p-3 space-y-2 ${waiting ? 'bg-[#121216] border-zinc-800' : 'bg-[#15151b] border-red-500/35'}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0">
@@ -168,13 +163,10 @@ const QueueItem: React.FC<{ booking: Booking; position: number; manage: boolean;
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-bold text-white truncate">
-              {mine ? 'Tu vehículo · ' : ''}
-              {bk.vehicleModel}{' '}
-              <span className="text-zinc-400 font-medium text-[12px] font-mono">({manage || mine ? bk.plate : maskPlate(bk.plate)})</span>
+              {bk.vehicleModel} <span className="text-zinc-400 font-medium text-[12px] font-mono">({bk.plate})</span>
             </div>
             <div className="text-[11.5px] text-zinc-400 truncate">
-              {bk.serviceName}
-              {manage ? ` · ${bk.ownerName}` : ''} · {bk.isWalkIn ? `llegó ${bk.timeSlot}` : `turno ${bk.timeSlot}`}
+              {bk.serviceName} · {bk.ownerName} · {bk.isWalkIn ? `llegó ${bk.timeSlot}` : `turno ${bk.timeSlot}`}
             </div>
           </div>
         </div>
@@ -260,6 +252,10 @@ export const QueueScreen: React.FC = () => {
   const ready = queue.filter((b) => b.stage === 'listo');
   const waitMin = estimateWaitMin(queue);
   const ordered = [...inBay, ...waiting];
+  // El cliente solo ve lo suyo; de los demás, cuántos tiene delante.
+  const readyShown = manage ? ready : ready.filter((b) => !!me && b.clientId === me.id);
+  const myTurn = !manage && me ? ordered.find((b) => b.clientId === me.id) ?? null : null;
+  const aheadOfMe = myTurn ? waiting.findIndex((b) => b.id === myTurn.id) : waiting.length;
 
   return (
     <div className="px-3.5 py-3.5 space-y-4">
@@ -300,7 +296,7 @@ export const QueueScreen: React.FC = () => {
         ))}
       </div>
 
-      <section className="space-y-2">
+      <section className="space-y-2" data-tour="bays">
         <div className="flex items-center gap-1.5">
           <Sparkles className="w-4 h-4 text-red-400" />
           <h2 className="font-display font-bold text-[15px] text-white">Bahías de lavado</h2>
@@ -320,8 +316,11 @@ export const QueueScreen: React.FC = () => {
                 </div>
                 {car ? (
                   <div className="mt-1.5">
-                    <div className="text-[12px] font-bold text-white truncate font-mono">{manage || mine ? car.plate : maskPlate(car.plate)}</div>
-                    <div className="text-[11px] text-zinc-400 truncate">{mine ? 'Tu vehículo' : STAGE_LABELS[car.stage].short}</div>
+                    <div className={`text-[12px] font-bold text-white truncate ${manage ? 'font-mono' : ''}`}>
+                      {manage ? car.plate : mine ? 'Tu vehículo' : 'Ocupada'}
+                    </div>
+                    {/* A los clientes no se les muestra qué le hacen al vehículo de otro. */}
+                    {(manage || mine) && <div className="text-[11px] text-zinc-400 truncate">{STAGE_LABELS[car.stage].short}</div>}
                   </div>
                 ) : (
                   <div className="mt-1.5 text-[12px] font-semibold text-emerald-400">Libre</div>
@@ -332,22 +331,24 @@ export const QueueScreen: React.FC = () => {
         </div>
       </section>
 
-      {ready.length > 0 && (
+      {readyShown.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-[12px] font-bold uppercase tracking-wider text-emerald-400">Listos para retirar ({ready.length})</h2>
-          {ready.map((bk) => {
+          <h2 className="text-[12px] font-bold uppercase tracking-wider text-emerald-400">
+            {manage ? `Listos para retirar (${ready.length})` : 'Tu vehículo está listo'}
+          </h2>
+          {readyShown.map((bk) => {
             const mine = !!me && bk.clientId === me.id;
             return (
               <div key={bk.id} className="rounded-2xl bg-emerald-950/25 border border-emerald-500/45 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[13px] font-bold text-white truncate">
-                      {mine ? 'Tu vehículo · ' : ''}
-                      {bk.vehicleModel} · <span className="font-mono">{manage || mine ? bk.plate : maskPlate(bk.plate)}</span>
+                      {mine && !manage ? 'Tu vehículo · ' : ''}
+                      {bk.vehicleModel} · <span className="font-mono">{bk.plate}</span>
                     </div>
                     <div className="text-[11.5px] text-emerald-300">
                       {bk.serviceName}
-                      {manage ? ` · ${bk.ownerName}` : ''} · ¡Listo!
+                      {manage ? ` · ${bk.ownerName}` : ''} · {manage ? '¡Listo!' : 'Pasa a retirarlo'}
                     </div>
                   </div>
                   {manage && (
@@ -385,22 +386,55 @@ export const QueueScreen: React.FC = () => {
         </section>
       )}
 
-      <section className="space-y-2">
-        <div className="flex items-center gap-1.5">
-          <Clock className="w-4 h-4 text-zinc-400" />
-          <h2 className="font-display font-bold text-[15px] text-white">Orden de turnos</h2>
-        </div>
-        <div className="space-y-2">
-          {ordered.map((bk, idx) => (
-            <QueueItem key={bk.id} booking={bk} position={idx + 1} manage={manage} mine={!!me && bk.clientId === me.id} />
-          ))}
-          {ordered.length === 0 && (
-            <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-6 text-center text-[13px] text-zinc-400">
-              ¡No hay vehículos esperando ahora mismo!
-            </div>
-          )}
-        </div>
-      </section>
+      {manage ? (
+        <section className="space-y-2" data-tour="queue-order">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-zinc-400" />
+            <h2 className="font-display font-bold text-[15px] text-white">Orden de turnos</h2>
+          </div>
+          <div className="space-y-2">
+            {ordered.map((bk, idx) => (
+              <QueueItem key={bk.id} booking={bk} position={idx + 1} manage={manage} />
+            ))}
+            {ordered.length === 0 && (
+              <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-6 text-center text-[13px] text-zinc-400">
+                ¡No hay vehículos esperando ahora mismo!
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-2" data-tour="queue-order" aria-live="polite">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-zinc-400" />
+            <h2 className="font-display font-bold text-[15px] text-white">{myTurn ? 'Tu turno' : 'Si llegas ahora'}</h2>
+          </div>
+          <div className={`rounded-2xl border p-4 ${myTurn ? 'bg-red-950/30 border-red-500/55' : 'bg-[#121216] border-zinc-800'}`}>
+            {myTurn && (
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-white truncate">
+                    {myTurn.vehicleModel} <span className="text-zinc-400 font-mono text-[12px]">({myTurn.plate})</span>
+                  </div>
+                  <div className="text-[11.5px] text-zinc-400 truncate">{myTurn.serviceName}</div>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10.5px] font-bold text-zinc-200 shrink-0">
+                  <Car className="w-3 h-3 text-red-400" />
+                  {STAGE_LABELS[myTurn.stage].short}
+                </span>
+              </div>
+            )}
+            <p className="font-display font-bold text-[20px] leading-tight text-white">
+              {myTurn && isInBay(myTurn) ? `Tu vehículo está en la bahía ${myTurn.bay ?? ''}`.trim() : vehiclesAheadText(aheadOfMe)}
+            </p>
+            <p className="text-[12px] text-zinc-400 mt-1">
+              {myTurn && isInBay(myTurn)
+                ? 'Te avisamos apenas esté listo.'
+                : `Espera aproximada: ~${myTurn ? Math.max(5, waitMin) : waitMin} min`}
+            </p>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

@@ -103,7 +103,7 @@ export const RatesAdminScreen: React.FC = () => {
       </div>
 
       {/* Cards de APIs */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5" data-tour="rates">
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
@@ -228,8 +228,8 @@ export const RatesAdminScreen: React.FC = () => {
 
       <FlashMessage flash={flash} />
 
-      {/* Edición solo para Admin / Developer */}
-      {canEdit ? (
+      {/* Ajustes manuales: solo el desarrollador */}
+      {can('canAdjustRatesManually') ? (
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5 space-y-3">
           <div className="text-[11.5px] font-bold text-white">Ajustes manuales</div>
           <div className="flex items-center gap-2">
@@ -319,7 +319,9 @@ export const RatesAdminScreen: React.FC = () => {
         </div>
       ) : (
         <div className="rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-2.5 text-[11px] text-zinc-400">
-          Modo <strong>solo lectura</strong> para el rol {roleConfig.label}. Solo el administrador y el desarrollador cambian tasas o el divisor.
+          {canEdit
+            ? 'Las tasas se actualizan solas desde las APIs. Los ajustes manuales los hace el desarrollador.'
+            : `Modo solo lectura para el rol ${roleConfig.label}.`}
         </div>
       )}
     </div>

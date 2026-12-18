@@ -15,7 +15,8 @@ export type ScreenId =
   | 'roles'
   | 'sistema'
   | 'bitacora'
-  | 'operaciones';
+  | 'operaciones'
+  | 'avisos';
 
 export type CurrencyCode = 'BRL' | 'USD' | 'VES';
 
@@ -135,7 +136,8 @@ export interface Booking {
   totalUsd: number;
   totalVes: number;
   ratesSnapshot: RatesSnapshot;
-  paymentMethod: PaymentMethod; // método preferido (el real queda en `payment`)
+  /** Método preferido si lo indicó el personal; el real queda en `payment` (al cliente no se le pregunta). */
+  paymentMethod?: PaymentMethod;
   stage: WashStage;
   notes?: string;
   createdAt: string;
@@ -186,6 +188,26 @@ export interface AppMessage {
   audience: MessageAudience;
   clientId?: string; // obligatorio cuando audience === 'client'
   bookingId?: string;
+}
+
+/** Aviso emergente (overlay) que el admin publica y aparece al abrir la app. */
+export type OverlayKind = 'imagen' | 'texto';
+export type OverlayAudience = 'todos' | 'clientes' | 'personal';
+export type OverlayAnimation = 'zoom' | 'deslizar' | 'giro';
+/** Pantallas de cliente a las que puede llevar el botón de un aviso. */
+export type OverlayScreen = 'reservas' | 'servicios' | 'fidelidad' | 'tienda' | 'cola' | 'mensajes';
+
+export interface AppOverlay {
+  id: string;
+  kind: OverlayKind;
+  title: string; // texto: título; imagen: descripción (texto alternativo)
+  body?: string; // texto: mensaje; imagen: pie opcional
+  imageSrc?: string; // imagen subida (data:image/…) o enlace https
+  link?: { type: 'web'; url: string; label: string } | { type: 'pantalla'; screen: OverlayScreen; label: string };
+  audience: OverlayAudience;
+  animation: OverlayAnimation;
+  createdAt: string;
+  createdBy: string;
 }
 
 export interface PushBannerPayload {
@@ -345,4 +367,10 @@ export interface AuthSession {
   contact: string;
   role: UserRole;
   clientId: string | null;
+}
+
+/** Funciones que el admin o el desarrollador encienden o apagan para todo el negocio. */
+export interface AppFeatures {
+  /** Canje de puntos por premios (pantalla «Premios»). Los sellos funcionan siempre. */
+  rewards: boolean;
 }

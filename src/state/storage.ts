@@ -1,4 +1,4 @@
-import { DATA_VERSION, GUEST_SESSION, type AppData } from './types';
+import { DATA_VERSION, DEFAULT_FEATURES, GUEST_SESSION, type AppData } from './types';
 
 export const STORE_KEY = 'ekp_app_state_v5';
 const LEGACY_KEYS = ['ekp_app_state_v4'];
@@ -33,7 +33,15 @@ export function parseAppData(raw: string | null): AppData | null {
     if (!isRecord(data.birthdayPromo) || !isRecord(data.session)) return null;
     if (!['BRL', 'USD', 'VES'].includes(String(data.displayCurrency))) return null;
     const parsed = data as unknown as AppData;
-    return { ...parsed, session: { ...GUEST_SESSION, ...parsed.session } };
+    return {
+      ...parsed,
+      // Datos guardados antes de existir los avisos emergentes.
+      overlays: Array.isArray(data.overlays) ? parsed.overlays : [],
+      features: { ...DEFAULT_FEATURES, ...(isRecord(data.features) ? parsed.features : {}) },
+      // Ya no hay selector de moneda: los precios se muestran solo en R$ ($ y Bs. aparecen en caja).
+      displayCurrency: 'BRL',
+      session: { ...GUEST_SESSION, ...parsed.session },
+    };
   } catch {
     return null;
   }

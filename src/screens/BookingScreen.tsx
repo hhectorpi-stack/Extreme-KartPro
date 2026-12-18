@@ -15,7 +15,6 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { PaymentMethodPicker } from '../components/PaymentMethodPicker';
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL, SELECT } from '../components/styles';
 import { EmptyState, FlashMessage, Modal, PaymentBadge } from '../components/ui';
 import { useApp } from '../context/app-context';
@@ -24,10 +23,10 @@ import { useFlash } from '../hooks/useFlash';
 import { checkDynamicCoupon, couponValueLabel, normalizeCode } from '../lib/coupons';
 import { addDaysLocal, formatDateShort } from '../lib/dates';
 import { firstOpenSlot, slotState } from '../lib/queue';
-import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import { quoteBooking } from '../state/bookingQuote';
 import { bookingsForViewer } from '../state/selectors';
-import type { Booking, ClientRecord, PaymentMethod, VehicleTypeId } from '../types';
+import type { Booking, ClientRecord, VehicleTypeId } from '../types';
 
 const STEP_TITLE = 'text-[12px] font-bold uppercase tracking-wider text-zinc-300';
 
@@ -113,7 +112,7 @@ const ClientPicker: React.FC<{
 };
 
 const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated }) => {
-  const { data, me, isStaff, today, nowMinutes, rates, createBooking, preselectedServiceId, clearPreselectedService } = useApp();
+  const { data, me, isStaff, today, nowMinutes, createBooking, preselectedServiceId, clearPreselectedService } = useApp();
   const services = data.services;
 
   const [staffClient, setStaffClient] = useState<ClientRecord | null>(null);
@@ -128,7 +127,6 @@ const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated 
   const [plate, setPlate] = useState(me?.plate || me?.savedPlates[0] || '');
   const [vehicleModel, setVehicleModel] = useState(me?.vehicleModel ?? '');
   const [vehicleColor, setVehicleColor] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix_brl');
   const [notes, setNotes] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [couponCode, setCouponCode] = useState<string | null>(null);
@@ -161,7 +159,6 @@ const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated 
     today
   );
   const pricing = quote.pricing;
-  const totals = pricing ? convertFromBrl(pricing.totalBrl, rates) : null;
   const multiplier = vehicleMultiplier(vehicleType);
 
   const applyCoupon = () => {
@@ -192,7 +189,6 @@ const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated 
       vehicleColor,
       date,
       timeSlot,
-      paymentMethod,
       couponCode,
       useFreeWash: useFreeWash && quote.freeWashEligible,
       notes,
@@ -419,12 +415,9 @@ const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated 
         )}
       </section>
 
-      <section className="space-y-2">
-        <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} label="6. ¿Cómo piensas pagar?" />
-        <p className="text-[11.5px] text-zinc-500">El pago se hace en el local; tu sello se suma cuando caja lo confirma.</p>
-      </section>
+      <p className="text-[11.5px] text-zinc-500 px-0.5">El pago se hace en caja al retirar tu vehículo.</p>
 
-      <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-red-500/35 p-3.5 space-y-2.5">
+      <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-red-500/35 p-3.5 space-y-2.5" data-tour="booking-summary">
         {quote.freeWashEligible && (
           <button
             type="button"
@@ -465,18 +458,10 @@ const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated 
           </span>
           <span>{timeSlot ? `${date === today ? 'Hoy' : formatDateShort(date)} ${timeSlot}` : 'Sin horario'}</span>
         </div>
-        {totals && (
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { label: 'Reais', value: formatBrl(totals.brl), cls: 'text-white' },
-              { label: 'Dólares', value: formatUsd(totals.usd), cls: 'text-emerald-400' },
-              { label: 'Bolívares', value: formatVes(totals.ves), cls: 'text-red-400' },
-            ].map((t) => (
-              <div key={t.label} className="rounded-xl bg-black/50 border border-zinc-800 p-2 text-center">
-                <div className="text-[10.5px] text-zinc-500">{t.label}</div>
-                <div className={`font-display font-bold text-[14px] mt-0.5 ${t.cls}`}>{t.value}</div>
-              </div>
-            ))}
+        {pricing && (
+          <div className="rounded-xl bg-black/50 border border-zinc-800 px-3 py-2 flex items-center justify-between">
+            <span className="text-[11.5px] text-zinc-400">Total</span>
+            <span className="font-display font-bold text-[18px] text-white">{formatBrl(pricing.totalBrl)}</span>
           </div>
         )}
         <FlashMessage flash={flash} />
@@ -577,8 +562,6 @@ const BookingCard: React.FC<{ booking: Booking; onEdit: (b: Booking) => void }> 
 
       <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px] bg-black/35 rounded-xl px-2.5 py-2 border border-zinc-800/80">
         <span className="font-bold text-white">{formatBrl(bk.totalBrl)}</span>
-        <span className="text-emerald-400 font-semibold">{formatUsd(bk.totalUsd)}</span>
-        <span className="text-red-400 font-semibold">{formatVes(bk.totalVes)}</span>
         <PaymentBadge paid={!!bk.payment} />
       </div>
 

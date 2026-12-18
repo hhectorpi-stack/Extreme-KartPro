@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS, STAGE_LABELS } from '../data/catalog';
+import { STAGE_LABELS } from '../data/catalog';
 import { compareQueueOrder, estimateWaitMin, isInQueue } from '../lib/queue';
 import type { AppData } from './types';
 
@@ -30,7 +30,7 @@ export function autoReply(state: Pick<AppData, 'bookings'>, clientId: string, te
     return `Ahora hay ${waiting} vehículo(s) en espera. Espera aproximada para quien llega: ${estimateWaitMin(queue)} min.`;
   }
   if (/(pago|pagar|pix|movil|zelle|efectivo|tarjeta|punto)/.test(q)) {
-    return `Aceptamos: ${PAYMENT_METHODS.map((p) => p.label).join(', ')}. El pago se confirma en caja y ahí se suma tu sello.`;
+    return 'El pago se hace en caja al retirar tu vehículo; ahí te indican las formas de pago disponibles. Al confirmarlo se suma tu sello.';
   }
   if (/(horario|hora|abren|cierran|abierto)/.test(q)) {
     return 'Atendemos de lunes a sábado de 8:00 a 18:00 (último turno 17:15).';

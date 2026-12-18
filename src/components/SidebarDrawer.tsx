@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { BellRing, ChevronRight, LogIn, LogOut, ScanLine, X } from 'lucide-react';
+import { ChevronRight, LogIn, LogOut, X } from 'lucide-react';
 import { useApp } from '../context/app-context';
+import { IconPresentation, IconScan } from './icons/PremiumIcons';
 import { SCREEN_ICONS } from './screenIcons';
 
 export const SidebarDrawer: React.FC = () => {
@@ -15,12 +16,13 @@ export const SidebarDrawer: React.FC = () => {
     navigate,
     unreadCount,
     cartCount,
-    pushPermission,
-    enablePush,
     setLoginOpen,
     logout,
     setScannerOpen,
     can,
+    startPresentation,
+    presentation,
+    screens,
   } = useApp();
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export const SidebarDrawer: React.FC = () => {
   if (!sidebarOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="absolute inset-0 z-50 flex">
       <div onClick={() => setSidebarOpen(false)} className="flex-1 bg-black/75 backdrop-blur-sm" aria-hidden="true" />
 
       <aside
@@ -69,9 +71,9 @@ export const SidebarDrawer: React.FC = () => {
               <div className="text-[13px] font-bold text-white truncate">
                 {session.loggedIn ? session.name : 'Invitado'}
               </div>
-              <div className="text-[11px] text-zinc-400 truncate">
-                {me ? `${me.id} · Nivel ${me.tier} · ${me.points} pts` : isStaff ? roleConfig.description : 'Entra para ver tu tarjeta'}
-              </div>
+              {!isStaff && (
+                <div className="text-[11px] text-zinc-400 truncate">{me ? `ID ${me.id}` : 'Entra para ver tu tarjeta'}</div>
+              )}
             </div>
             {isStaff && (
               <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider border shrink-0 ${roleConfig.badgeClass}`}>
@@ -83,7 +85,7 @@ export const SidebarDrawer: React.FC = () => {
 
         <nav className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-4" aria-label="Secciones">
           <div className="space-y-1">
-            {roleConfig.sidebarScreens.map(({ id, label }) => {
+            {roleConfig.sidebarScreens.filter(({ id }) => screens.has(id)).map(({ id, label }) => {
               const Icon = SCREEN_ICONS[id];
               const active = activeScreen === id;
               const badge = id === 'mensajes' ? unreadCount : id === 'tienda' ? cartCount : 0;
@@ -97,7 +99,7 @@ export const SidebarDrawer: React.FC = () => {
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-red-400' : 'text-zinc-500'}`} />
+                    <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-red-400' : 'text-zinc-500'}`} />
                     <span className="truncate">{label}</span>
                   </span>
                   {badge > 0 ? (
@@ -110,28 +112,16 @@ export const SidebarDrawer: React.FC = () => {
             })}
           </div>
 
-          <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <BellRing className={`w-4 h-4 shrink-0 ${pushPermission === 'granted' ? 'text-emerald-400' : 'text-amber-400'}`} />
-              <div className="min-w-0">
-                <div className="text-[12px] font-bold text-white truncate">
-                  {pushPermission === 'granted'
-                    ? 'Notificaciones activas'
-                    : pushPermission === 'unsupported'
-                      ? 'Notificaciones no disponibles'
-                      : 'Activar notificaciones'}
-                </div>
-                <div className="text-[11px] text-zinc-500 truncate">Aviso cuando tu vehículo está listo</div>
-              </div>
-            </div>
-            {pushPermission === 'default' && (
-              <button onClick={() => void enablePush()} className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-bold shrink-0">
-                Permitir
+          <div className="space-y-2">
+            {session.loggedIn && !presentation && (
+              <button
+                onClick={startPresentation}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-red-950/70 to-zinc-900 border border-red-500/35 hover:border-red-400/60 text-[12px] font-bold text-white flex items-center justify-center gap-2"
+              >
+                <IconPresentation className="w-[18px] h-[18px] text-red-400" />
+                Presentación guiada de la app
               </button>
             )}
-          </div>
-
-          <div className="space-y-2">
             {can('canUseScanner') && (
               <button
                 onClick={() => {
@@ -140,7 +130,7 @@ export const SidebarDrawer: React.FC = () => {
                 }}
                 className="w-full py-2.5 px-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-red-500/40 text-[12px] font-bold text-zinc-200 flex items-center justify-center gap-2"
               >
-                <ScanLine className="w-4 h-4 text-emerald-400" />
+                <IconScan className="w-[18px] h-[18px] text-emerald-400" />
                 Escáner de IDs, placas y códigos
               </button>
             )}

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createInitialAppData } from '../data/demoData';
+import { DEMO_CLIENT_IDS, createInitialAppData } from '../data/demoData';
 import { ROLE_CONFIGS, allowedScreens, type RolePermission } from '../data/roles';
 import { useAlertScheduler } from '../hooks/useAlertScheduler';
 import { useNotifications } from '../hooks/useNotifications';
+import { resetPresentationSeen } from '../hooks/useStampTimeline';
 import { useRates } from '../hooks/useRates';
 import { minutesOfDay, todayLocal } from '../lib/dates';
 import {
@@ -15,15 +16,32 @@ import type { AppAction } from '../state/actions';
 import { appReducer } from '../state/reducer';
 import { currentClient, isStaffSession, visibleMessages } from '../state/selectors';
 import { STORE_KEY, loadAppData, parseAppData, saveAppData } from '../state/storage';
-import type { AppData } from '../state/types';
-import type { PaymentMethod, ScreenId, StoreCartItem } from '../types';
-import { AppContext, type AppContextValue } from './app-context';
+import { GUEST_SESSION, type AppData } from '../state/types';
+import type { AppOverlay, AuthSession, PaymentMethod, ScreenId, StoreCartItem } from '../types';
+import { AppContext, type AppContextValue, type PresentationView } from './app-context';
 import { createActions, type Result } from './createActions';
 
 const SCREEN_IDS: ReadonlySet<string> = new Set<ScreenId>([
   'inicio', 'servicios', 'reservas', 'fidelidad', 'mensajes', 'cola', 'tienda',
-  'dashboard', 'clientes', 'tasas', 'roles', 'sistema', 'bitacora', 'operaciones',
+  'dashboard', 'clientes', 'tasas', 'roles', 'sistema', 'bitacora', 'operaciones', 'avisos',
 ]);
+
+/** Sesiones de ejemplo que usa la presentación guiada (solo dentro de su copia de datos). */
+function presentationSession(view: PresentationView): AuthSession {
+  if (view === 'invitado') return GUEST_SESSION;
+  if (view === 'cliente') {
+    return { loggedIn: true, name: 'Carlos Mendoza', contact: '+58 414 555 0101', role: 'cliente', clientId: DEMO_CLIENT_IDS.carlos };
+  }
+  return { loggedIn: true, name: `${ROLE_CONFIGS[view].label} (demo)`, contact: '', role: view, clientId: null };
+}
+
+function wantsPresentation(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).has('presentacion');
+  } catch {
+    return false;
+  }
+}
 
 /** Pantalla pedida por URL (?tab=mensajes), por ejemplo al tocar una notificación. */
 function screenFromUrl(): ScreenId | null {
@@ -41,6 +59,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [state, setState] = useState<AppData>(() => loadAppData() ?? createInitialAppData());
   const stateRef = useRef(state);
   const skipSave = useRef(false);
+  /** Presentación guiada: trabaja sobre una copia demo que nunca se guarda. */
+  const sandbox = useRef(false);
+  const [presentation, setPresentation] = useState(false);
 
   const dispatch = useCallback((action: AppAction): boolean => {
     const next = appReducer(stateRef.current, action);
@@ -52,6 +73,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [storageOk, setStorageOk] = useState(true);
   useEffect(() => {
+    if (sandbox.current) return;
     if (skipSave.current) {
       skipSave.current = false;
       return;
@@ -62,7 +84,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Otra pestaña guardó cambios: se toman para no pisarlos.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== STORE_KEY || !e.newValue) return;
+      if (sandbox.current || e.key !== STORE_KEY || !e.newValue) return;
       const parsed = parseAppData(e.newValue);
       if (!parsed) return;
       skipSave.current = true;
@@ -84,6 +106,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     canEdit: () => {
       const s = stateRef.current.session;
       return isStaffSession(s) && ROLE_CONFIGS[s.role].permissions.canEditRates;
+    },
+    canAdjust: () => {
+      const s = stateRef.current.session;
+      return isStaffSession(s) && ROLE_CONFIGS[s.role].permissions.canAdjustRatesManually;
     },
     onAudit: actions.recordAudit,
   });
@@ -114,7 +140,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const me = useMemo(() => currentClient(state), [state]);
 
   // Navegación: solo pantallas permitidas para el rol actual.
-  const allowed = useMemo(() => allowedScreens(roleConfig), [roleConfig]);
+  const allowed = useMemo(() => allowedScreens(roleConfig, state.features), [roleConfig, state.features]);
   const [requestedScreen, setRequestedScreen] = useState<ScreenId>(() => screenFromUrl() ?? roleConfig.defaultScreen);
   const activeScreen: ScreenId = allowed.has(requestedScreen) ? requestedScreen : roleConfig.defaultScreen;
   useEffect(() => {
@@ -218,10 +244,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
+  // Vista previa de un aviso emergente (no se publica ni cuenta como cerrado).
+  const [overlayPreview, setOverlayPreview] = useState<AppOverlay | null>(null);
+
+  // Presentación guiada para dueños y socios
+  const closeAllUi = useCallback(() => {
+    setSidebarOpen(false);
+    setLoginOpen(false);
+    setScannerOpen(false);
+    setReceiptBookingId(null);
+    setPaymentBookingId(null);
+    setPreselectedServiceId(null);
+    setOverlayPreview(null);
+    setCart([]);
+  }, []);
+
+  const startPresentation = useCallback(() => {
+    if (sandbox.current) return;
+    sandbox.current = true;
+    resetPresentationSeen();
+    const demo: AppData = {
+      ...createInitialAppData(new Date()),
+      session: GUEST_SESSION,
+      displayCurrency: stateRef.current.displayCurrency,
+    };
+    stateRef.current = demo;
+    setState(demo);
+    closeAllUi();
+    setRequestedScreen('inicio');
+    setPresentation(true);
+  }, [closeAllUi]);
+
+  const endPresentation = useCallback(() => {
+    if (!sandbox.current) return;
+    sandbox.current = false;
+    // Se vuelve a lo guardado (lo real), que la presentación nunca tocó.
+    const real = loadAppData() ?? createInitialAppData();
+    skipSave.current = true;
+    stateRef.current = real;
+    setState(real);
+    closeAllUi();
+    resetUi();
+    setPresentation(false);
+  }, [closeAllUi, resetUi]);
+
+  const presentAs = useCallback((view: PresentationView) => {
+    if (!sandbox.current) return;
+    const session = presentationSession(view);
+    const cur = stateRef.current.session;
+    if (cur.role === session.role && cur.clientId === session.clientId && cur.loggedIn === session.loggedIn) return;
+    const next = { ...stateRef.current, session };
+    stateRef.current = next;
+    setState(next);
+    setPaymentBookingId(null);
+    setReceiptBookingId(null);
+  }, []);
+
+  useEffect(() => {
+    if (!wantsPresentation()) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    startPresentation();
+  }, [startPresentation]);
+
   // Mensajes visibles, avisos y alertas automáticas
   const messages = useMemo(() => visibleMessages(state.messages, session), [state.messages, session]);
   const unreadCount = useMemo(() => messages.filter((m) => !m.read).length, [messages]);
-  const viewerKey = `${session.role}:${session.clientId ?? '-'}:${session.loggedIn}:${state.demoMode}`;
+  const viewerKey = `${presentation ? 'tour:' : ''}${session.role}:${session.clientId ?? '-'}:${session.loggedIn}:${state.demoMode}`;
   const { banner, dismissBanner } = useNotifications(messages, viewerKey);
   useAlertScheduler(can('canRunAlerts'), actions.runDueAlerts);
 
@@ -254,6 +342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unreadCount,
       storageOk,
       activeScreen,
+      screens: allowed,
       navigate,
       sidebarOpen,
       setSidebarOpen,
@@ -278,13 +367,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateCartQty,
       clearCart,
       checkoutCart,
+      overlayPreview,
+      setOverlayPreview,
+      presentation,
+      startPresentation,
+      endPresentation,
+      presentAs,
     }),
     [
       actions, sessionActions, ratesApi, state, session, role, roleConfig, isStaff, can, me, today,
-      nowMinutes, messages, unreadCount, storageOk, activeScreen, navigate, sidebarOpen, loginOpen,
+      nowMinutes, messages, unreadCount, storageOk, activeScreen, allowed, navigate, sidebarOpen, loginOpen,
       scannerOpen, receiptBookingId, paymentBookingId, preselectedServiceId, goToBookingWithService,
       clearPreselectedService, banner, dismissBanner, pushPermission, enablePush, cart, cartCount,
-      addToCart, updateCartQty, clearCart, checkoutCart,
+      addToCart, updateCartQty, clearCart, checkoutCart, overlayPreview, presentation, startPresentation,
+      endPresentation, presentAs,
     ]
   );
 

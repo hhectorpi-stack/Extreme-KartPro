@@ -1,8 +1,11 @@
 // Service Worker de Extreme Kart Pro.
 // Solo se registra en producción (ver src/services/pushService.ts).
-// Al cambiar este archivo, subir CACHE_VERSION para que los clientes descarten la caché vieja.
-const CACHE_VERSION = 'v2';
-const CACHE_NAME = `extreme-kart-pro-${CACHE_VERSION}`;
+// Cada compilación reemplaza __BUILD_ID__ (ver vite.config.ts): así el navegador
+// detecta la versión nueva y la app ofrece «Actualizar». La nueva versión espera
+// a que el usuario acepte (mensaje SKIP_WAITING) para no recargar a mitad de uso.
+const BUILD_ID = '__BUILD_ID__';
+const CACHE_PREFIX = 'extreme-kart-pro-';
+const CACHE_NAME = `${CACHE_PREFIX}v3-${BUILD_ID}`;
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -21,14 +24,19 @@ self.addEventListener('install', (event) => {
       .then((cache) => cache.addAll(APP_SHELL))
       .catch(() => undefined)
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)))
+      )
       .then(() => self.clients.claim())
   );
 });

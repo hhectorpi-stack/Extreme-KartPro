@@ -21,11 +21,22 @@ export interface RolePermission {
   canUseScanner: boolean;
   canRunAlerts: boolean;
   canDispatchStore: boolean;
+  /** Publicar avisos emergentes (overlays) en la app. */
+  canManageOverlays: boolean;
+  /** Encender o apagar los premios (canje de puntos). */
+  canManageRewards: boolean;
+  /** Ajustes manuales de tasas (divisor, tasas fijas, volver a la API). Solo desarrollador. */
+  canAdjustRatesManually: boolean;
 }
 
 export interface RoleNavItem {
   id: ScreenId;
   label: string;
+}
+
+/** Funciones del negocio que cambian qué pantallas existen. */
+export interface ScreenFeatures {
+  rewards: boolean;
 }
 
 export interface RoleConfig {
@@ -35,6 +46,7 @@ export interface RoleConfig {
   description: string;
   badgeClass: string;
   defaultScreen: ScreenId;
+  /** Barra inferior: 5 botones, el del centro (3.º) va destacado. */
   bottomNav: RoleNavItem[];
   sidebarScreens: RoleNavItem[];
   permissions: RolePermission;
@@ -52,18 +64,18 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     defaultScreen: 'inicio',
     bottomNav: [
       { id: 'inicio', label: 'Inicio' },
+      { id: 'servicios', label: 'Servicios' },
+      { id: 'reservas', label: 'Reservar' },
       { id: 'cola', label: 'Cola' },
-      { id: 'reservas', label: 'Reservas' },
-      { id: 'fidelidad', label: 'Premios' },
       { id: 'tienda', label: 'Tienda' },
     ],
     sidebarScreens: [
       { id: 'inicio', label: 'Inicio' },
-      { id: 'cola', label: 'Cola de espera en vivo' },
       { id: 'servicios', label: 'Menú de servicios' },
       { id: 'reservas', label: 'Reservas' },
-      { id: 'fidelidad', label: 'Fidelidad y premios' },
+      { id: 'cola', label: 'Cola de espera en vivo' },
       { id: 'tienda', label: 'Tienda rápida' },
+      { id: 'fidelidad', label: 'Premios' },
       { id: 'mensajes', label: 'Mensajes y alertas' },
     ],
     permissions: {
@@ -86,6 +98,9 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canUseScanner: false,
       canRunAlerts: false,
       canDispatchStore: false,
+      canManageOverlays: false,
+      canManageRewards: false,
+      canAdjustRatesManually: false,
     },
   },
 
@@ -95,20 +110,23 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     shortLabel: 'Operador',
     description: 'Gestiona la cola en bahía, cambia estados, avisa ¡Listo! por Push y despacha tienda.',
     badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-    defaultScreen: 'cola',
+    defaultScreen: 'inicio',
     bottomNav: [
+      { id: 'inicio', label: 'Inicio' },
       { id: 'cola', label: 'Cola' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'reservas', label: 'Turnos' },
       { id: 'tienda', label: 'Tienda' },
-      { id: 'mensajes', label: 'Mensajes' },
     ],
     sidebarScreens: [
+      { id: 'inicio', label: 'Inicio' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'cola', label: 'Cola de espera / Bahías' },
       { id: 'reservas', label: 'Turnos del día' },
-      { id: 'servicios', label: 'Menú de servicios' },
       { id: 'tienda', label: 'Despacho de tienda' },
-      { id: 'operaciones', label: 'Turnos y asistencia' },
-      { id: 'fidelidad', label: 'Sellos y premios' },
+      { id: 'operaciones', label: 'Asistencia' },
+      { id: 'servicios', label: 'Menú de servicios' },
+      { id: 'fidelidad', label: 'Premios' },
       { id: 'mensajes', label: 'Mensajes y alertas' },
     ],
     permissions: {
@@ -131,6 +149,9 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canUseScanner: true,
       canRunAlerts: false,
       canDispatchStore: true,
+      canManageOverlays: false,
+      canManageRewards: false,
+      canAdjustRatesManually: false,
     },
   },
 
@@ -140,24 +161,25 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     shortLabel: 'Gerente',
     description: 'Supervisa dashboard, clientes, morosos, reservas, tienda y consulta tasas del día.',
     badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-    defaultScreen: 'dashboard',
+    defaultScreen: 'inicio',
     bottomNav: [
-      { id: 'dashboard', label: 'Panel' },
+      { id: 'inicio', label: 'Inicio' },
       { id: 'cola', label: 'Cola' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'clientes', label: 'Clientes' },
-      { id: 'reservas', label: 'Reservas' },
       { id: 'tienda', label: 'Tienda' },
     ],
     sidebarScreens: [
-      { id: 'dashboard', label: 'Dashboard operativo' },
+      { id: 'inicio', label: 'Inicio' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'cola', label: 'Cola de espera / Bahías' },
-      { id: 'clientes', label: 'Clientes y morosos' },
       { id: 'reservas', label: 'Reservas' },
-      { id: 'operaciones', label: 'Caja, cupones y turnos' },
-      { id: 'tasas', label: 'Tasas del día (lectura)' },
-      { id: 'servicios', label: 'Menú de servicios' },
-      { id: 'fidelidad', label: 'Fidelidad y premios' },
       { id: 'tienda', label: 'Tienda y stock' },
+      { id: 'clientes', label: 'Clientes' },
+      { id: 'operaciones', label: 'Caja, cupones y turnos' },
+      { id: 'tasas', label: 'Tasas del día' },
+      { id: 'servicios', label: 'Menú de servicios' },
+      { id: 'fidelidad', label: 'Premios' },
       { id: 'mensajes', label: 'Mensajes y alertas' },
     ],
     permissions: {
@@ -180,6 +202,9 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canUseScanner: true,
       canRunAlerts: true,
       canDispatchStore: true,
+      canManageOverlays: false,
+      canManageRewards: false,
+      canAdjustRatesManually: false,
     },
   },
 
@@ -187,27 +212,29 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     id: 'admin',
     label: 'Admin',
     shortLabel: 'Admin',
-    description: 'Control total del negocio: dashboard, tasas BRL/USDT, divisor, clientes, morosos y roles.',
+    description: 'Administra el negocio: cobros, caja, clientes, tasas, avisos y roles.',
     badgeClass: 'bg-red-600/25 text-red-300 border-red-500/45',
-    defaultScreen: 'dashboard',
+    defaultScreen: 'inicio',
     bottomNav: [
-      { id: 'dashboard', label: 'Dashboard' },
+      { id: 'inicio', label: 'Inicio' },
       { id: 'cola', label: 'Cola' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'clientes', label: 'Clientes' },
-      { id: 'tasas', label: 'Tasas' },
       { id: 'tienda', label: 'Tienda' },
     ],
     sidebarScreens: [
-      { id: 'dashboard', label: 'Dashboard multicards' },
-      { id: 'operaciones', label: 'Caja, cupones, turnos y alertas' },
-      { id: 'tasas', label: 'Tasas BRL/USDT & Fórmula' },
-      { id: 'clientes', label: 'Clientes y morosos' },
+      { id: 'inicio', label: 'Inicio' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'cola', label: 'Cola de espera / Bahías' },
       { id: 'reservas', label: 'Reservas' },
-      { id: 'servicios', label: 'Menú de servicios' },
-      { id: 'fidelidad', label: 'Fidelidad y premios' },
       { id: 'tienda', label: 'Tienda e inventario' },
-      { id: 'mensajes', label: 'Mensajes y Push' },
+      { id: 'clientes', label: 'Clientes' },
+      { id: 'operaciones', label: 'Caja, cupones y turnos' },
+      { id: 'tasas', label: 'Tasas del día' },
+      { id: 'servicios', label: 'Menú de servicios' },
+      { id: 'avisos', label: 'Avisos emergentes' },
+      { id: 'fidelidad', label: 'Premios' },
+      { id: 'mensajes', label: 'Mensajes' },
       { id: 'bitacora', label: 'Bitácora de cambios' },
       { id: 'roles', label: 'Roles y permisos' },
     ],
@@ -231,6 +258,9 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canUseScanner: true,
       canRunAlerts: true,
       canDispatchStore: true,
+      canManageOverlays: true,
+      canManageRewards: true,
+      canAdjustRatesManually: false,
     },
   },
 
@@ -240,28 +270,30 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     shortLabel: 'Dev',
     description: 'Acceso completo + APIs en vivo, consola técnica, Service Worker, Push y reset de datos.',
     badgeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/45',
-    defaultScreen: 'dashboard',
+    defaultScreen: 'inicio',
     bottomNav: [
-      { id: 'dashboard', label: 'Panel' },
-      { id: 'tasas', label: 'APIs' },
+      { id: 'inicio', label: 'Inicio' },
       { id: 'cola', label: 'Cola' },
-      { id: 'roles', label: 'Roles' },
+      { id: 'dashboard', label: 'Panel' },
+      { id: 'clientes', label: 'Clientes' },
       { id: 'sistema', label: 'Sistema' },
     ],
     sidebarScreens: [
-      { id: 'dashboard', label: 'Dashboard multicards' },
-      { id: 'operaciones', label: 'Caja, cupones, turnos y alertas' },
-      { id: 'tasas', label: 'APIs BRL/USDT & Fórmula' },
-      { id: 'sistema', label: 'Consola técnica / SW' },
-      { id: 'bitacora', label: 'Bitácora de cambios' },
-      { id: 'roles', label: 'Matriz de roles' },
-      { id: 'clientes', label: 'Clientes y morosos' },
+      { id: 'inicio', label: 'Inicio' },
+      { id: 'dashboard', label: 'Panel' },
       { id: 'cola', label: 'Cola de espera / Bahías' },
       { id: 'reservas', label: 'Reservas' },
-      { id: 'servicios', label: 'Menú de servicios' },
-      { id: 'fidelidad', label: 'Fidelidad y premios' },
       { id: 'tienda', label: 'Tienda e inventario' },
-      { id: 'mensajes', label: 'Mensajes y Push' },
+      { id: 'clientes', label: 'Clientes' },
+      { id: 'operaciones', label: 'Caja, cupones y turnos' },
+      { id: 'tasas', label: 'Tasas y APIs' },
+      { id: 'servicios', label: 'Menú de servicios' },
+      { id: 'avisos', label: 'Avisos emergentes' },
+      { id: 'fidelidad', label: 'Premios' },
+      { id: 'mensajes', label: 'Mensajes' },
+      { id: 'bitacora', label: 'Bitácora de cambios' },
+      { id: 'roles', label: 'Matriz de roles' },
+      { id: 'sistema', label: 'Consola técnica / SW' },
     ],
     permissions: {
       canViewRates: true,
@@ -283,12 +315,15 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canUseScanner: true,
       canRunAlerts: true,
       canDispatchStore: true,
+      canManageOverlays: true,
+      canManageRewards: true,
+      canAdjustRatesManually: true,
     },
   },
 };
 
 export const PERMISSION_LABELS: Array<{ key: keyof RolePermission; label: string }> = [
-  { key: 'canViewDashboard', label: 'Ver dashboard multicards' },
+  { key: 'canViewDashboard', label: 'Ver resumen del negocio en el panel' },
   { key: 'canViewRates', label: 'Ver tasas del día (BRL/USDT & VEN)' },
   { key: 'canEditRates', label: 'Editar tasas y factor divisor' },
   { key: 'canManageQueue', label: 'Gestionar cola de espera y bahías' },
@@ -307,13 +342,20 @@ export const PERMISSION_LABELS: Array<{ key: keyof RolePermission; label: string
   { key: 'canUseScanner', label: 'Escáner de cupones, placas e IDs' },
   { key: 'canRunAlerts', label: 'Ejecutar alertas automáticas' },
   { key: 'canDispatchStore', label: 'Cobrar y entregar pedidos de tienda' },
+  { key: 'canManageOverlays', label: 'Publicar avisos emergentes (overlays)' },
+  { key: 'canManageRewards', label: 'Encender o apagar los premios' },
+  { key: 'canAdjustRatesManually', label: 'Ajustes manuales de tasas (divisor y tasas fijas)' },
 ];
 
 export function isStaffRole(role: UserRole): boolean {
   return role !== 'cliente';
 }
 
-/** Pantallas a las que el rol puede navegar (barra inferior + menú lateral). */
-export function allowedScreens(config: RoleConfig): Set<ScreenId> {
-  return new Set([...config.bottomNav, ...config.sidebarScreens].map((item) => item.id));
+/**
+ * Pantallas a las que el rol puede navegar (barra inferior + menú lateral).
+ * «Premios» solo existe mientras esa función esté encendida.
+ */
+export function allowedScreens(config: RoleConfig, features: ScreenFeatures = { rewards: false }): Set<ScreenId> {
+  const ids = [...config.bottomNav, ...config.sidebarScreens].map((item) => item.id);
+  return new Set(ids.filter((id) => id !== 'fidelidad' || features.rewards));
 }

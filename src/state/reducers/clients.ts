@@ -166,7 +166,7 @@ export function remindDebt(state: AppData, a: ActionOf<'debt/remind'>): AppData 
       ...clientMessage(a.meta, 'c', target.id, {
         category: 'cobro',
         title: 'Recordatorio de pago',
-        body: `Tienes un saldo pendiente de ${formatBrl(target.balanceOwedBrl)}${a.payload.equivalents ? ` (${a.payload.equivalents})` : ''}${due}. Puedes pagarlo en caja.`,
+        body: `Tienes un saldo pendiente de ${formatBrl(target.balanceOwedBrl)}${due}. Puedes pagarlo en caja en R$, $ o Bs.`,
       }),
       staffMessage(a.meta, 's', {
         category: 'cobro',

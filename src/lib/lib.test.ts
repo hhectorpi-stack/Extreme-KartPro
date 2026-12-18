@@ -5,10 +5,11 @@ import { checkDynamicCoupon, isCouponUsable } from './coupons';
 import { csvCell, toCsv } from './csv';
 import { addDaysLocal, daysBetween, formatLastVisit, isBirthdayOn, todayLocal } from './dates';
 import { clientCheckLetter, generateClientId, isValidClientId, makeClientId, uniqueCode } from './ids';
+import { isSafeImageSrc, safeWebUrl } from './links';
 import { applyStamp, canUseFreeWash, getTier } from './loyalty';
 import { checkPin, createPinRecord } from './pins';
 import { computePrice, round2 } from './pricing';
-import { firstOpenSlot, freeBays, slotState } from './queue';
+import { firstOpenSlot, freeBays, slotState, vehiclesAheadText } from './queue';
 import { sha256Hex } from './sha256';
 
 describe('sha256', () => {
@@ -286,5 +287,36 @@ describe('fechas locales', () => {
     expect(formatLastVisit('2026-06-15', '2026-06-15')).toBe('Hoy');
     expect(formatLastVisit('2026-06-14', '2026-06-15')).toBe('Ayer');
     expect(formatLastVisit('2026-06-10', '2026-06-15')).toBe('Hace 5 días');
+  });
+});
+
+describe('enlaces e imágenes de los avisos', () => {
+  it('solo acepta páginas http(s) con dominio', () => {
+    expect(safeWebUrl('https://extremekart.com')).toBe('https://extremekart.com/');
+    expect(safeWebUrl('instagram.com/extremekart')).toBe('https://instagram.com/extremekart');
+    expect(safeWebUrl('javascript:alert(1)')).toBeNull();
+    expect(safeWebUrl('data:text/html,hola')).toBeNull();
+    expect(safeWebUrl('localhost')).toBeNull();
+    expect(safeWebUrl('')).toBeNull();
+  });
+
+  it('imágenes: subidas, https o de la propia app; nunca otra cosa', () => {
+    expect(isSafeImageSrc('data:image/jpeg;base64,/9j/4AAQ')).toBe(true);
+    expect(isSafeImageSrc('https://cdn.ejemplo.com/promo.png')).toBe(true);
+    expect(isSafeImageSrc('/images/keychain.jpeg')).toBe(true);
+    expect(isSafeImageSrc('/images/../index.html')).toBe(false);
+    expect(isSafeImageSrc('http://ejemplo.com/a.png')).toBe(false);
+    expect(isSafeImageSrc('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
+    expect(isSafeImageSrc('javascript:alert(1)')).toBe(false);
+  });
+});
+
+describe('vehículos delante en la cola', () => {
+  it('lo dice en palabras, sin datos de los vehículos', () => {
+    expect(vehiclesAheadText(0)).toBe('No hay vehículos delante de ti');
+    expect(vehiclesAheadText(1)).toBe('Un vehículo delante de ti');
+    expect(vehiclesAheadText(2)).toBe('Dos vehículos delante de ti');
+    expect(vehiclesAheadText(10)).toBe('Diez vehículos delante de ti');
+    expect(vehiclesAheadText(14)).toBe('14 vehículos delante de ti');
   });
 });

@@ -5,7 +5,7 @@ import { ADDONS_CATALOG, STAGE_LABELS, paymentLabel, vehicleLabel } from '../dat
 import { downloadFile } from '../lib/csv';
 import { formatDateShort, formatDateTime } from '../lib/dates';
 import { couponValueLabel } from '../lib/coupons';
-import { formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import { bookingsForViewer } from '../state/selectors';
 import { Modal, PaymentBadge } from './ui';
 
@@ -17,7 +17,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode; strong?: boolean }>
 );
 
 export const ReceiptModal: React.FC = () => {
-  const { data, session, receiptBookingId, setReceiptBookingId } = useApp();
+  const { data, session, isStaff, receiptBookingId, setReceiptBookingId } = useApp();
   // Solo se muestra si quien mira puede ver esa reserva.
   const booking = bookingsForViewer(data.bookings, session).find((b) => b.id === receiptBookingId);
   if (!booking) return null;
@@ -25,7 +25,9 @@ export const ReceiptModal: React.FC = () => {
   const p = booking.pricing;
   const addons = ADDONS_CATALOG.filter((a) => booking.addonIds.includes(a.id));
   const paid = !!booking.payment;
-  const method = paymentLabel(booking.payment?.method ?? booking.paymentMethod);
+  // El método de pago lo ve el personal (historial del día); al cliente solo se le dice si está pagado.
+  const realMethod = booking.payment?.method ?? (isStaff ? booking.paymentMethod : undefined);
+  const method = realMethod ? paymentLabel(realMethod) : null;
   const when = booking.isWalkIn ? `${formatDateShort(booking.date)} · llegada ${booking.timeSlot}` : `${formatDateShort(booking.date)} · ${booking.timeSlot}`;
 
   const lines = [
@@ -42,11 +44,11 @@ export const ReceiptModal: React.FC = () => {
     p.birthdayDiscountBrl > 0 ? `Cumpleaños ${p.birthdayPercent}%: -${formatBrl(p.birthdayDiscountBrl)}` : '',
     p.coupon ? `Cupón ${p.coupon.code}: -${formatBrl(p.couponDiscountBrl)}` : '',
     `Estado: ${STAGE_LABELS[booking.stage].label}`,
-    paid ? `Pagado: ${method} · ${formatDateTime(booking.payment!.paidAt)}` : `Pago pendiente (preferido: ${method})`,
+    paid
+      ? `Pagado${isStaff && method ? `: ${method}` : ''} · ${formatDateTime(booking.payment!.paidAt)}`
+      : 'Pago pendiente: se paga en caja',
     '------------------------------',
-    `Total R$: ${formatBrl(booking.totalBrl)}`,
-    `Total $:  ${formatUsd(booking.totalUsd)}`,
-    `Total Bs: ${formatVes(booking.totalVes)}`,
+    `Total: ${formatBrl(booking.totalBrl)}`,
     '------------------------------',
     '¡Gracias por tu preferencia!',
   ].filter(Boolean);
@@ -118,27 +120,21 @@ export const ReceiptModal: React.FC = () => {
 
         <div className="pt-2 border-t border-zinc-800">
           <Row
-            label={paid ? 'Pagado con' : 'Pago preferido'}
-            value={paid ? `${method} · ${formatDateTime(booking.payment!.paidAt)}` : method}
+            label="Pago"
+            value={
+              paid
+                ? `${isStaff && method ? `${method} · ` : 'Pagado · '}${formatDateTime(booking.payment!.paidAt)}`
+                : 'Pendiente: se paga en caja'
+            }
           />
           {booking.payment?.stampAwarded && <Row label="Fidelidad" value={<span className="text-red-300">+1 sello</span>} />}
         </div>
 
-        <div className="pt-2 border-t border-zinc-800 grid grid-cols-3 gap-1.5 text-center">
-          <div className="rounded-lg bg-zinc-900 p-1.5">
-            <div className="text-[10.5px] text-zinc-500">R$</div>
-            <div className="font-display font-bold text-[13px] text-white">{formatBrl(booking.totalBrl)}</div>
-          </div>
-          <div className="rounded-lg bg-zinc-900 p-1.5">
-            <div className="text-[10.5px] text-zinc-500">$</div>
-            <div className="font-display font-bold text-[13px] text-emerald-400">{formatUsd(booking.totalUsd)}</div>
-          </div>
-          <div className="rounded-lg bg-zinc-900 p-1.5">
-            <div className="text-[10.5px] text-zinc-500">Bs.</div>
-            <div className="font-display font-bold text-[13px] text-red-400">{formatVes(booking.totalVes)}</div>
-          </div>
+        <div className="pt-2 border-t border-zinc-800 flex items-center justify-between">
+          <span className="text-[12px] text-zinc-400">Total</span>
+          <span className="font-display font-bold text-[18px] text-white">{formatBrl(booking.totalBrl)}</span>
         </div>
-        <p className="text-[10.5px] text-zinc-500 text-center pt-1">Montos en $ y Bs. con la tasa del momento de la reserva.</p>
+        {!paid && <p className="text-[10.5px] text-zinc-500 text-center pt-1">En caja puedes pagar en R$, $ o Bs. con la tasa del día.</p>}
       </div>
     </Modal>
   );

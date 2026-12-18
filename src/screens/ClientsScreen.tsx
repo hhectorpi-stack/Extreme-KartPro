@@ -8,11 +8,11 @@ import { STAGE_LABELS, VEHICLE_TYPES, paymentLabel } from '../data/catalog';
 import { useFlash } from '../hooks/useFlash';
 import { downloadFile, toCsv } from '../lib/csv';
 import { formatDateShort, formatLastVisit, isBirthdayOn, yearOf } from '../lib/dates';
-import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { formatBrl } from '../services/currencyService';
 import { normalizePhone } from '../state/selectors';
 import type { ClientRecord, PaymentMethod, VehicleTypeId } from '../types';
 
-type Filter = 'todos' | 'morosos' | 'cumpleanos' | 'vip';
+type Filter = 'todos' | 'morosos' | 'aldia' | 'cumpleanos' | 'vip';
 
 const BirthdayPromoEditor: React.FC<{ birthdayCount: number }> = ({ birthdayCount }) => {
   const { data, updateBirthdayPromo } = useApp();
@@ -186,12 +186,11 @@ const AddDebtModal: React.FC<{ client: ClientRecord; onClose: () => void }> = ({
 };
 
 const PayDebtModal: React.FC<{ client: ClientRecord; onClose: () => void }> = ({ client, onClose }) => {
-  const { payDebt, rates } = useApp();
+  const { payDebt } = useApp();
   const [amount, setAmount] = useState(String(client.balanceOwedBrl));
   const [method, setMethod] = useState<PaymentMethod>('pix_brl');
   const { flash, report } = useFlash();
   const value = Number(amount.replace(',', '.'));
-  const conv = convertFromBrl(Number.isFinite(value) ? value : 0, rates);
   return (
     <Modal open onClose={onClose} title="Cobrar deuda" subtitle={`${client.name} · debe ${formatBrl(client.balanceOwedBrl)}`} icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}>
       <form
@@ -214,11 +213,8 @@ const PayDebtModal: React.FC<{ client: ClientRecord; onClose: () => void }> = ({
             onChange={(e) => setAmount(e.target.value)}
             className={`${INPUT} font-bold`}
           />
-          <p className="text-[11px] text-zinc-500 mt-1">
-            ≈ {formatUsd(conv.usd)} · {formatVes(conv.ves)}
-          </p>
         </div>
-        <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" />
+        <PaymentMethodPicker value={method} onChange={setMethod} label="¿Cómo pagó?" amountBrl={Number.isFinite(value) ? value : 0} />
         <FlashMessage flash={flash} />
         <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-bold">
           Registrar cobro
@@ -325,7 +321,7 @@ const StatementModal: React.FC<{ client: ClientRecord; onClose: () => void }> = 
 type ModalState = { kind: 'edit' | 'addDebt' | 'payDebt' | 'statement'; clientId: string } | null;
 
 export const ClientsScreen: React.FC = () => {
-  const { data, rates, today, can, remindDebt, sendBirthdayGreeting } = useApp();
+  const { data, today, can, remindDebt, sendBirthdayGreeting } = useApp();
   const { clients, birthdayPromo } = data;
   const [filter, setFilter] = useState<Filter>('todos');
   const [query, setQuery] = useState('');
@@ -347,6 +343,7 @@ export const ClientsScreen: React.FC = () => {
       const fOk =
         filter === 'todos' ||
         (filter === 'morosos' && c.balanceOwedBrl > 0) ||
+        (filter === 'aldia' && c.balanceOwedBrl <= 0) ||
         (filter === 'cumpleanos' && isBirthdayOn(c.birthday, today)) ||
         (filter === 'vip' && c.tier === 'Campeón Pro');
       const qOk =
@@ -368,7 +365,7 @@ export const ClientsScreen: React.FC = () => {
       <div>
         <h1 className="font-display font-bold text-[20px] text-white leading-tight">Clientes</h1>
         <p className="text-[12px] text-zinc-400 mt-0.5">
-          {clients.length} registrados · {delinquent.length} con deuda · {birthdayClients.length} cumpleaños hoy
+          {clients.length} registrados · {delinquent.length} morosos · {clients.length - delinquent.length} al día
         </p>
       </div>
 
@@ -379,7 +376,9 @@ export const ClientsScreen: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
             <div>
-              <div className="text-[12.5px] font-bold text-white">{delinquent.length} cliente(s) con deuda</div>
+              <div className="text-[12.5px] font-bold text-white">
+                {delinquent.length} cliente{delinquent.length === 1 ? ' moroso' : 's morosos'}
+              </div>
               <div className="text-[11px] text-red-200/80">
                 Total por cobrar: <strong>{formatBrl(totalDebtBrl)}</strong>
               </div>
@@ -407,8 +406,9 @@ export const ClientsScreen: React.FC = () => {
         {(
           [
             { id: 'todos', label: `Todos (${clients.length})` },
+            { id: 'morosos', label: `Morosos (${delinquent.length})` },
+            { id: 'aldia', label: `Al día (${clients.length - delinquent.length})` },
             { id: 'cumpleanos', label: `Cumpleaños (${birthdayClients.length})` },
-            { id: 'morosos', label: `Con deuda (${delinquent.length})` },
             { id: 'vip', label: 'Campeón Pro' },
           ] as const
         ).map((f) => (
@@ -427,13 +427,12 @@ export const ClientsScreen: React.FC = () => {
 
       <FlashMessage flash={flash} />
 
-      <div className="space-y-2">
+      <div className="space-y-2" data-tour="clients-list">
         {filtered.length === 0 && <EmptyState icon={<Users className="w-8 h-8" />} title="Ningún cliente coincide" />}
         {filtered.map((cl) => {
           const owed = cl.balanceOwedBrl > 0;
           const bday = isBirthdayOn(cl.birthday, today);
           const greeted = cl.birthdayGreetedYear === thisYear;
-          const conv = convertFromBrl(cl.balanceOwedBrl, rates);
           return (
             <article
               key={cl.id}
@@ -447,6 +446,10 @@ export const ClientsScreen: React.FC = () => {
                     <h2 className="text-[13.5px] font-bold text-white truncate">{cl.name}</h2>
                     {bday && (
                       <span className="px-1.5 py-0.5 rounded bg-pink-500/25 border border-pink-400/40 text-[10.5px] font-bold text-pink-200">Cumple hoy</span>
+                    )}
+                    {/* «Al día» ya se ve a la derecha; aquí solo se marca al moroso. */}
+                    {owed && (
+                      <span className="px-1.5 py-0.5 rounded text-[10.5px] font-bold border shrink-0 bg-red-500/15 border-red-500/40 text-red-300">Moroso</span>
                     )}
                     <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10.5px] font-bold text-zinc-300 shrink-0">{cl.tier}</span>
                   </div>
@@ -466,9 +469,7 @@ export const ClientsScreen: React.FC = () => {
                 </div>
                 {owed ? (
                   <div className="text-right shrink-0">
-                    <div className="text-[13.5px] font-display font-bold text-red-400">{formatBrl(conv.brl)}</div>
-                    <div className="text-[10.5px] text-zinc-400">{formatUsd(conv.usd)}</div>
-                    <div className="text-[10.5px] text-red-300/80">{formatVes(conv.ves)}</div>
+                    <div className="text-[13.5px] font-display font-bold text-red-400">{formatBrl(cl.balanceOwedBrl)}</div>
                     {cl.dueDate && <div className="text-[10.5px] text-zinc-500">vence {formatDateShort(cl.dueDate)}</div>}
                   </div>
                 ) : (

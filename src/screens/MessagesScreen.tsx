@@ -154,7 +154,7 @@ export const MessagesScreen: React.FC = () => {
 
       {me && (filter === 'todos' || filter === 'chat') && <ChatBox onSent={() => setFilter('chat')} />}
 
-      <div className="space-y-2">
+      <div className="space-y-2" data-tour="messages">
         {filtered.map((msg) => {
           const isUser = msg.sender === 'cliente';
           return (
