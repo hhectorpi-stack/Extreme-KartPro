@@ -1,15 +1,13 @@
 import type {
   AddonItem,
-  AppMessage,
-  AuditLogEntry,
+  AutomatedAlertRule,
   BirthdayPromoConfig,
-  Booking,
-  ClientRecord,
-  CustomerProfile,
+  PaymentMethod,
   RewardItem,
   ServiceItem,
   StoreProduct,
   VehicleType,
+  WashStage,
 } from '../types';
 
 export const VEHICLE_TYPES: VehicleType[] = [
@@ -20,6 +18,14 @@ export const VEHICLE_TYPES: VehicleType[] = [
   { id: 'kart', label: 'Kart / Sport', multiplier: 0.9, icon: 'Gauge', example: 'Kart, Coupé, Deportivo' },
 ];
 
+export function vehicleMultiplier(id: VehicleType['id']): number {
+  return VEHICLE_TYPES.find((v) => v.id === id)?.multiplier ?? 1;
+}
+
+export function vehicleLabel(id?: VehicleType['id']): string {
+  return VEHICLE_TYPES.find((v) => v.id === id)?.label || 'No definido';
+}
+
 export const SERVICE_CATEGORIES = [
   { id: 'todos', label: 'Todos' },
   { id: 'basico', label: 'Básicos' },
@@ -29,8 +35,8 @@ export const SERVICE_CATEGORIES = [
 ] as const;
 
 /**
- * Servicios base de ejemplo (listos para reemplazar cuando el dueño indique su menú oficial).
- * Precios internos base en BRL (R$).
+ * Menú base (modo limpio). Precios internos en R$ para Sedán;
+ * listo para reemplazar cuando el dueño indique su menú oficial.
  */
 export const SERVICES_CATALOG: ServiceItem[] = [
   {
@@ -126,6 +132,16 @@ export const ADDONS_CATALOG: AddonItem[] = [
   },
 ];
 
+export function addonsTotal(addonIds: string[]): { brl: number; minutes: number } {
+  return addonIds.reduce(
+    (acc, id) => {
+      const found = ADDONS_CATALOG.find((a) => a.id === id);
+      return found ? { brl: acc.brl + found.priceBrl, minutes: acc.minutes + found.durationMin } : acc;
+    },
+    { brl: 0, minutes: 0 }
+  );
+}
+
 export const TIME_SLOTS = [
   '08:00',
   '08:45',
@@ -141,30 +157,37 @@ export const TIME_SLOTS = [
   '17:15',
 ];
 
-export const PAYMENT_METHODS = [
-  { id: 'pix_brl' as const, label: 'PIX (Reais)', currency: 'BRL' as const, hint: 'Instantáneo sin comisión' },
-  { id: 'efectivo_brl' as const, label: 'Efectivo R$', currency: 'BRL' as const, hint: 'Pago en caja al retirar' },
-  { id: 'usd_efectivo' as const, label: 'Efectivo USD', currency: 'USD' as const, hint: 'Billetes en buen estado' },
-  { id: 'usd_zelle' as const, label: 'Zelle / USDT', currency: 'USD' as const, hint: 'Confirmación rápida' },
-  { id: 'ves_pagomovil' as const, label: 'Pago Móvil Bs.', currency: 'VES' as const, hint: 'Confirmación en caja' },
-  { id: 'ves_punto' as const, label: 'Punto de Venta Bs.', currency: 'VES' as const, hint: 'Débito / Crédito local' },
+export const PAYMENT_METHODS: Array<{ id: PaymentMethod; label: string; currency: 'BRL' | 'USD' | 'VES'; hint: string }> = [
+  { id: 'pix_brl', label: 'PIX (Reais)', currency: 'BRL', hint: 'Instantáneo sin comisión' },
+  { id: 'efectivo_brl', label: 'Efectivo R$', currency: 'BRL', hint: 'Pago en caja al retirar' },
+  { id: 'usd_efectivo', label: 'Efectivo USD', currency: 'USD', hint: 'Billetes en buen estado' },
+  { id: 'usd_zelle', label: 'Zelle / USDT', currency: 'USD', hint: 'Confirmación rápida' },
+  { id: 'ves_pagomovil', label: 'Pago Móvil Bs.', currency: 'VES', hint: 'Confirmación en caja' },
+  { id: 'ves_punto', label: 'Punto de Venta Bs.', currency: 'VES', hint: 'Débito / Crédito local' },
 ];
+
+export function paymentLabel(id: PaymentMethod): string {
+  return PAYMENT_METHODS.find((p) => p.id === id)?.label || id;
+}
 
 export const REWARDS_CATALOG: RewardItem[] = [
   {
     id: 'rw-aromatizante',
     title: 'Aromatizante Extreme Pro',
-    subtitle: 'Fragancia premium de cabina a elección',
+    subtitle: 'Fragancia premium de cabina. Retíralo en caja.',
     pointsCost: 80,
     category: 'producto',
+    grant: 'pickup',
     tag: 'Popular',
   },
   {
     id: 'rw-cera',
     title: 'Encerado Carnauba Gratis',
-    subtitle: 'Agrégalo sin costo a tu próximo lavado',
+    subtitle: 'Cupón personal de R$ 25 para tu próxima reserva.',
     pointsCost: 140,
     category: 'descuento',
+    grant: 'coupon',
+    couponValueBrl: 25,
     tag: 'Brillo extra',
   },
   {
@@ -173,6 +196,7 @@ export const REWARDS_CATALOG: RewardItem[] = [
     subtitle: 'Cinta tejida Extreme Kart Pro con mosquetón metálico',
     pointsCost: 220,
     category: 'merch',
+    grant: 'pickup',
     image: '/images/keychain.jpeg',
     tag: 'Edición oficial',
   },
@@ -182,15 +206,17 @@ export const REWARDS_CATALOG: RewardItem[] = [
     subtitle: 'Vaso negro mate con logo oficial Extreme Kart Pro',
     pointsCost: 300,
     category: 'merch',
+    grant: 'pickup',
     image: '/images/brand-mockup.jpeg',
     tag: 'Exclusivo',
   },
   {
     id: 'rw-lavado-completo',
-    title: 'Lavado Completo Pro Gratis',
-    subtitle: 'Exterior espuma activa + interior aspirado',
+    title: 'Lavado Gratis',
+    subtitle: 'Suma 1 lavado gratis a tu tarjeta (servicios Básicos).',
     pointsCost: 420,
     category: 'lavado',
+    grant: 'freeWash',
     tag: 'Premio mayor',
   },
 ];
@@ -203,7 +229,8 @@ export const STORE_CATEGORIES = [
   { id: 'bebidas', label: 'Bebidas' },
 ] as const;
 
-export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
+/** Productos base de la tienda. En modo limpio arrancan con stock 0 hasta que el gerente cargue inventario. */
+export const BASE_STORE_PRODUCTS: StoreProduct[] = [
   {
     id: 'st-vaso-black',
     name: 'Vaso Térmico Extreme Kart',
@@ -213,7 +240,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     description: 'Negro mate con logo oficial Extreme Kart Pro. Mantiene tu bebida fría por horas.',
     image: '/images/brand-mockup.jpeg',
     badge: 'Oficial',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-lanyard',
@@ -224,7 +251,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     description: 'Cinta negra tejida con detalles racing rojos y broche metálico resistente.',
     image: '/images/keychain.jpeg',
     badge: 'Más vendido',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-aroma-black',
@@ -233,7 +260,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     priceBrl: 18,
     stock: 30,
     description: 'Fragancia automotriz duradera con esencia fresca hasta por 30 días.',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-microfibra',
@@ -242,7 +269,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     priceBrl: 22,
     stock: 18,
     description: 'Tejido suave de alta densidad sin costuras para secado sin rayones.',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-cera-spray',
@@ -252,7 +279,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     stock: 9,
     description: 'Brillo espejo e hidrofobicidad instantánea entre lavados.',
     badge: 'Pro',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-silicone-caucho',
@@ -261,7 +288,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     priceBrl: 32,
     stock: 12,
     description: 'Acabado negro satinado no grasoso que protege contra grietas UV.',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-cafe-frio',
@@ -270,7 +297,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     priceBrl: 14,
     stock: 20,
     description: 'Ideal mientras esperas tu vehículo en el área de recepción.',
-    inStock: true,
+    active: true,
   },
   {
     id: 'st-agua-gas',
@@ -279,21 +306,9 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     priceBrl: 10,
     stock: 35,
     description: 'Bebida fría disponible al instante en barra.',
-    inStock: true,
+    active: true,
   },
 ];
-
-export const INITIAL_CUSTOMER: CustomerProfile = {
-  name: 'Carlos Mendoza',
-  phone: '+58 414 000 0000',
-  stamps: 7,
-  totalWashes: 17,
-  freeWashesAvailable: 0,
-  points: 260,
-  tier: 'Turbo',
-  savedPlates: ['AB123CD', 'XY987ZT'],
-  birthday: '1994-12-18', // Hoy (ejemplo para visualizar saludo y descuento)
-};
 
 export const INITIAL_BIRTHDAY_PROMO: BirthdayPromoConfig = {
   enabled: true,
@@ -302,287 +317,33 @@ export const INITIAL_BIRTHDAY_PROMO: BirthdayPromoConfig = {
     '¡Feliz Cumpleaños, {nombre}! De parte de Extreme Kart Pro (de la mano de Dios), disfruta {descuento}% de descuento en tu servicio de hoy.',
 };
 
-export const INITIAL_AUDIT_LOG: AuditLogEntry[] = [
+export const DEFAULT_ALERT_RULES: AutomatedAlertRule[] = [
   {
-    id: 'aud-1',
-    timestamp: new Date(Date.now() - 1000 * 60 * 50).toISOString(),
-    actorName: 'Admin Principal',
-    actorRole: 'admin',
-    category: 'porcentaje',
-    action: 'Configuró descuento de cumpleaños',
-    target: 'Promo Cumpleaños',
-    oldValue: '10%',
-    newValue: '15%',
+    id: 'ar-1',
+    title: 'Recordatorio 1 hora antes del turno',
+    description: 'Avisa a los clientes con reserva de hoy cuando falta 1 hora o menos.',
+    trigger: 'turno_1h',
+    enabled: false,
   },
   {
-    id: 'aud-2',
-    timestamp: new Date(Date.now() - 1000 * 60 * 140).toISOString(),
-    actorName: 'Gerente de Sede',
-    actorRole: 'gerente',
-    category: 'precio',
-    action: 'Actualizó precio de servicio',
-    target: 'Lavado Completo Pro',
-    oldValue: 'R$ 50,00',
-    newValue: 'R$ 55,00',
+    id: 'ar-2',
+    title: 'Cobranza automática de morosos',
+    description: 'Una vez al día notifica el saldo pendiente a cada cliente moroso.',
+    trigger: 'morosos',
+    enabled: false,
   },
   {
-    id: 'aud-3',
-    timestamp: new Date(Date.now() - 1000 * 60 * 260).toISOString(),
-    actorName: 'Admin Principal',
-    actorRole: 'admin',
-    category: 'vehiculo',
-    action: 'Corrigió placa de vehículo',
-    target: 'María González',
-    oldValue: 'MGP78KK',
-    newValue: 'MGP78KL',
+    id: 'ar-3',
+    title: 'Reactivar clientes inactivos (+20 días)',
+    description: 'Una vez al día invita a volver a quien no viene hace 20 días o más.',
+    trigger: 'inactivos_20d',
+    enabled: false,
   },
 ];
 
-export const INITIAL_CLIENTS: ClientRecord[] = [
-  {
-    id: 'cl-1',
-    name: 'Carlos Mendoza',
-    phone: '+58 414 555 0101',
-    plate: 'AB123CD',
-    vehicleType: 'sedan',
-    vehicleModel: 'Toyota Corolla Negro',
-    birthday: '1994-12-18',
-    totalWashes: 17,
-    points: 260,
-    tier: 'Turbo',
-    balanceOwedBrl: 0,
-    lastVisit: 'Hoy',
-  },
-  {
-    id: 'cl-2',
-    name: 'Rafael Silva',
-    phone: '+55 95 99123 4455',
-    plate: 'RRA4E21',
-    vehicleType: 'pickup',
-    vehicleModel: 'Toyota Hilux Blanca',
-    birthday: '1989-07-04',
-    totalWashes: 34,
-    points: 510,
-    tier: 'Campeón Pro',
-    balanceOwedBrl: 145,
-    dueDate: '2026-12-10',
-    lastVisit: 'Hace 8 días',
-    notes: 'Saldo pendiente de 2 lavados corporativos.',
-  },
-  {
-    id: 'cl-3',
-    name: 'María González',
-    phone: '+58 412 888 2219',
-    plate: 'MGP78KL',
-    vehicleType: 'suv',
-    vehicleModel: 'Jeep Compass Gris',
-    birthday: '1996-12-18',
-    totalWashes: 9,
-    points: 130,
-    tier: 'Piloto',
-    balanceOwedBrl: 90,
-    dueDate: '2026-12-14',
-    lastVisit: 'Hace 4 días',
-    notes: 'Prometió cancelar por PIX esta semana.',
-  },
-  {
-    id: 'cl-4',
-    name: 'Diego Herrera',
-    phone: '+58 424 771 9032',
-    plate: 'DHT405X',
-    vehicleType: 'sedan',
-    vehicleModel: 'Honda Civic Rojo',
-    birthday: '1992-03-21',
-    totalWashes: 22,
-    points: 340,
-    tier: 'Turbo',
-    balanceOwedBrl: 0,
-    lastVisit: 'Ayer',
-  },
-  {
-    id: 'cl-5',
-    name: 'Transporte El Llano',
-    phone: '+58 414 300 7788',
-    plate: 'FLT900A',
-    vehicleType: 'pickup',
-    vehicleModel: 'Ford Ranger (Flota x3)',
-    totalWashes: 41,
-    points: 620,
-    tier: 'Campeón Pro',
-    balanceOwedBrl: 265,
-    dueDate: '2026-12-05',
-    lastVisit: 'Hace 13 días',
-    notes: 'Corte semanal vencido.',
-  },
-  {
-    id: 'cl-6',
-    name: 'Ana Beatriz Costa',
-    phone: '+55 95 98401 1122',
-    plate: 'QWX2B88',
-    vehicleType: 'sedan',
-    vehicleModel: 'Chevrolet Onix Plata',
-    birthday: '1998-09-12',
-    totalWashes: 6,
-    points: 95,
-    tier: 'Piloto',
-    balanceOwedBrl: 0,
-    lastVisit: 'Hoy',
-  },
-];
+export const STAGE_ORDER: WashStage[] = ['en_espera', 'en_lavado', 'secado_detalles', 'listo', 'entregado'];
 
-export const INITIAL_BOOKINGS: Booking[] = [
-  {
-    id: 'EKP-2408',
-    serviceId: 'lavado-completo',
-    serviceName: 'Lavado Completo Pro',
-    vehicleType: 'sedan',
-    plate: 'AB123CD',
-    ownerName: 'Carlos Mendoza',
-    vehicleModel: 'Toyota Corolla',
-    vehicleColor: 'Negro',
-    bay: 1,
-    estimatedMin: 20,
-    date: new Date().toISOString().slice(0, 10),
-    timeSlot: '11:00',
-    addonIds: ['addon-cera'],
-    totalBrl: 80,
-    totalUsd: 14.1,
-    totalVes: 17708.62,
-    ratesSnapshot: {
-      vesRateUsed: 940.7704,
-      usdtToBrlUsed: 5.6721,
-      divisor: 4.25,
-      venMode: 'oficial',
-    },
-    paymentMethod: 'pix_brl',
-    stage: 'en_lavado',
-    createdAt: new Date(Date.now() - 28 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'EKP-2409',
-    serviceId: 'lavado-premium-cera',
-    serviceName: 'Extreme Wax Premium',
-    vehicleType: 'suv',
-    plate: 'MGP78KL',
-    ownerName: 'María González',
-    vehicleModel: 'Jeep Compass',
-    vehicleColor: 'Gris',
-    bay: 2,
-    estimatedMin: 10,
-    date: new Date().toISOString().slice(0, 10),
-    timeSlot: '11:30',
-    addonIds: [],
-    totalBrl: 112.5,
-    totalUsd: 19.83,
-    totalVes: 24902.75,
-    ratesSnapshot: {
-      vesRateUsed: 940.7704,
-      usdtToBrlUsed: 5.6721,
-      divisor: 4.25,
-      venMode: 'oficial',
-    },
-    paymentMethod: 'usd_efectivo',
-    stage: 'secado_detalles',
-    createdAt: new Date(Date.now() - 52 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'EKP-2410',
-    serviceId: 'lavado-express',
-    serviceName: 'Lavado Express',
-    vehicleType: 'sedan',
-    plate: 'QWX2B88',
-    ownerName: 'Ana Beatriz Costa',
-    vehicleModel: 'Chevrolet Onix',
-    vehicleColor: 'Plata',
-    estimatedMin: 25,
-    date: new Date().toISOString().slice(0, 10),
-    timeSlot: '12:00',
-    addonIds: [],
-    totalBrl: 35,
-    totalUsd: 6.17,
-    totalVes: 7747.52,
-    ratesSnapshot: {
-      vesRateUsed: 940.7704,
-      usdtToBrlUsed: 5.6721,
-      divisor: 4.25,
-      venMode: 'oficial',
-    },
-    paymentMethod: 'pix_brl',
-    stage: 'en_espera',
-    isWalkIn: true,
-    createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'EKP-2411',
-    serviceId: 'lavado-chasis-motor',
-    serviceName: 'Motor + Chasis Blindado',
-    vehicleType: 'pickup',
-    plate: 'RRA4E21',
-    ownerName: 'Rafael Silva',
-    vehicleModel: 'Toyota Hilux',
-    vehicleColor: 'Blanco',
-    estimatedMin: 45,
-    date: new Date().toISOString().slice(0, 10),
-    timeSlot: '12:30',
-    addonIds: [],
-    totalBrl: 148.5,
-    totalUsd: 26.18,
-    totalVes: 32871.63,
-    ratesSnapshot: {
-      vesRateUsed: 940.7704,
-      usdtToBrlUsed: 5.6721,
-      divisor: 4.25,
-      venMode: 'oficial',
-    },
-    paymentMethod: 'ves_pagomovil',
-    stage: 'en_espera',
-    createdAt: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
-  },
-];
-
-export const INITIAL_MESSAGES: AppMessage[] = [
-  {
-    id: 'msg-welcome',
-    category: 'promo',
-    title: '¡Bienvenido a Extreme Kart Pro!',
-    body: 'De la mano de Dios. Acumula 10 lavados y obtén 1 GRATIS. Revisa la cola de espera en vivo y nuestra tienda oficial.',
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 4).toISOString(),
-    read: true,
-    sender: 'sistema',
-  },
-  {
-    id: 'msg-active',
-    category: 'reserva',
-    title: 'Vehículo en bahía 1 (#EKP-2408)',
-    body: 'Tu Toyota Corolla (AB123CD) ya está recibiendo Lavado Completo Pro + Cera Express. Tiempo estimado: 20 min.',
-    timestamp: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
-    read: false,
-    sender: 'staff',
-    bookingId: 'EKP-2408',
-  },
-  {
-    id: 'msg-reward',
-    category: 'premio',
-    title: '¡Te faltan solo 3 sellos para tu lavado gratis!',
-    body: 'Tienes 7/10 sellos en tu tarjeta digital y 260 puntos listos para canjear por premios oficiales.',
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 22).toISOString(),
-    read: false,
-    sender: 'sistema',
-  },
-  {
-    id: 'msg-chat-1',
-    category: 'chat',
-    title: 'Equipo Extreme Kart Pro',
-    body: '¡Hola Carlos! Cualquier duda sobre disponibilidad, tienda o métodos de pago, escríbenos por aquí.',
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
-    read: true,
-    sender: 'staff',
-  },
-];
-
-export const STAGE_ORDER = ['en_espera', 'en_lavado', 'secado_detalles', 'listo', 'entregado'] as const;
-
-export const STAGE_LABELS: Record<string, { label: string; short: string; desc: string }> = {
+export const STAGE_LABELS: Record<WashStage, { label: string; short: string; desc: string }> = {
   en_espera: {
     label: 'En espera',
     short: 'Espera',
@@ -606,7 +367,7 @@ export const STAGE_LABELS: Record<string, { label: string; short: string; desc: 
   entregado: {
     label: 'Entregado',
     short: 'Finalizado',
-    desc: '¡Gracias por tu preferencia! Sello acreditado.',
+    desc: '¡Gracias por tu preferencia!',
   },
 };
 

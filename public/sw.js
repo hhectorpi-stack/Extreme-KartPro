@@ -1,65 +1,84 @@
-// Service Worker de Extreme Kart Pro — Base lista para PWA y Web Push (FCM / VAPID / OneSignal)
-const CACHE_NAME = 'extreme-kart-pro-v1';
-const STATIC_ASSETS = [
+// Service Worker de Extreme Kart Pro.
+// Solo se registra en producción (ver src/services/pushService.ts).
+// Al cambiar este archivo, subir CACHE_VERSION para que los clientes descarten la caché vieja.
+const CACHE_VERSION = 'v2';
+const CACHE_NAME = `extreme-kart-pro-${CACHE_VERSION}`;
+const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/favicon-32.png',
   '/images/logo-dark.jpeg',
-  '/images/logo-light.jpeg',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => undefined)
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .catch(() => undefined)
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Estrategia Network-First para APIs de tasas y contenido fresco
+function putInCache(request, response) {
+  if (response && response.ok && response.type === 'basic') {
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+  }
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (
-    url.hostname.includes('dolarapi.com') ||
-    url.hostname.includes('binance.com') ||
-    url.hostname.includes('coingecko.com')
-  ) {
+  // APIs de tasas, fuentes y cualquier otro dominio: siempre en vivo, sin pasar por la caché.
+  if (url.origin !== self.location.origin) return;
+
+  // Navegación: red primero; sin conexión se sirve la app guardada.
+  if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match(request))
+      fetch(request)
+        .then((response) => putInCache('/index.html', response))
+        .catch(() => caches.match('/index.html'))
     );
     return;
   }
 
+  // Archivos con hash de Vite: no cambian nunca, caché primero.
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((r) => putInCache(request, r))));
+    return;
+  }
+
+  // Resto del mismo origen: red primero con respaldo en caché.
   event.respondWith(
     fetch(request)
-      .then((response) => {
-        if (response && response.status === 200 && url.origin === self.location.origin) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      })
+      .then((response) => putInCache(request, response))
       .catch(() => caches.match(request))
   );
 });
 
-// Recepción de Push real cuando el backend envíe eventos (FCM / Web Push VAPID)
+// Push real cuando exista backend (FCM / Web Push VAPID).
 self.addEventListener('push', (event) => {
   let payload = {
-    title: '¡Tu vehículo está listo!',
-    body: 'Pasa por Extreme Kart Pro a retirarlo. ¡Gracias por tu preferencia!',
-    tag: 'vehicle-ready',
+    title: 'Extreme Kart Pro',
+    body: 'Tienes un aviso nuevo.',
+    tag: 'ekp-notification',
     url: '/?tab=mensajes',
   };
 
@@ -74,26 +93,27 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/images/logo-dark.jpeg',
-      badge: '/images/logo-dark.jpeg',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       tag: payload.tag || 'ekp-notification',
       vibrate: [150, 80, 150],
       data: { url: payload.url || '/' },
-      actions: [
-        { action: 'open', title: 'Ver detalle' },
-      ],
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  // Solo se abren rutas de esta misma app.
+  const raw = (event.notification.data && event.notification.data.url) || '/';
+  const target = new URL(raw, self.location.origin);
+  const targetUrl = target.origin === self.location.origin ? target.href : self.location.origin + '/';
+
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) {
-          client.navigate(targetUrl).catch(() => undefined);
+          if ('navigate' in client) client.navigate(targetUrl).catch(() => undefined);
           return client.focus();
         }
       }

@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronDown, Clock, Pencil, Plus, Search } from 'lucide-react';
 import { PriceDisplay } from '../components/PriceDisplay';
-import { useApp } from '../context/AppContext';
+import { FlashMessage } from '../components/ui';
+import { useApp } from '../context/app-context';
+import { useFlash } from '../hooks/useFlash';
 import { ADDONS_CATALOG, SERVICE_CATEGORIES } from '../data/catalog';
 import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
 
 export const ServicesScreen: React.FC = () => {
-  const { services, updateServicePrice, roleConfig, goToBookingWithService, rates } = useApp();
-  const canEditServices = roleConfig.permissions.canEditServices;
+  const { data, updateServicePrice, can, goToBookingWithService, rates } = useApp();
+  const services = data.services;
+  const canEditServices = can('canEditServices');
+  const { flash, report } = useFlash();
   const [category, setCategory] = useState<string>('todos');
   const [query, setQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>('lavado-completo');
+  const [expandedId, setExpandedId] = useState<string | null>(() => services.find((s) => s.popular)?.id ?? services[0]?.id ?? null);
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
 
@@ -25,7 +29,7 @@ export const ServicesScreen: React.FC = () => {
         s.includes.some((i) => i.toLowerCase().includes(q));
       return catOk && qOk;
     });
-  }, [category, query]);
+  }, [services, category, query]);
 
   return (
     <div className="px-3.5 py-3.5 space-y-3.5">
@@ -95,7 +99,7 @@ export const ServicesScreen: React.FC = () => {
                         {service.name}
                       </h2>
                       {service.badge && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-red-600/20 border border-red-500/35 text-[9px] font-bold uppercase tracking-wider text-red-300">
+                        <span className="px-1.5 py-0.5 rounded-md bg-red-600/20 border border-red-500/35 text-[10.5px] font-bold uppercase tracking-wider text-red-300">
                           {service.badge}
                         </span>
                       )}
@@ -139,6 +143,8 @@ export const ServicesScreen: React.FC = () => {
                           <input
                             type="number"
                             step="0.5"
+                            min="0"
+                            aria-label={`Nuevo precio de ${service.name} en R$`}
                             value={priceDraft}
                             onChange={(e) => setPriceDraft(e.target.value)}
                             className="w-20 rounded-lg bg-black/60 border border-red-500/50 px-2 py-1 text-[11.5px] text-white"
@@ -146,8 +152,9 @@ export const ServicesScreen: React.FC = () => {
                           <button
                             onClick={() => {
                               const n = parseFloat(priceDraft.replace(',', '.'));
-                              if (n > 0) updateServicePrice(service.id, n);
-                              setEditingPriceId(null);
+                              if (report(updateServicePrice(service.id, n), `Precio de ${service.name} actualizado.`)) {
+                                setEditingPriceId(null);
+                              }
                             }}
                             className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold"
                           >
@@ -167,7 +174,7 @@ export const ServicesScreen: React.FC = () => {
                         </button>
                       )
                     ) : (
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="text-[11px] text-zinc-500">
                         * Precio base Sedán. SUV/Pick-up ajustan al reservar.
                       </div>
                     )}
@@ -184,6 +191,8 @@ export const ServicesScreen: React.FC = () => {
           );
         })}
 
+        <FlashMessage flash={flash} />
+
         {filtered.length === 0 && (
           <div className="rounded-2xl bg-zinc-900/50 border border-zinc-800 p-6 text-center text-[12px] text-zinc-400 space-y-1">
             <div className="font-semibold text-zinc-200">
@@ -193,7 +202,7 @@ export const ServicesScreen: React.FC = () => {
             </div>
             {services.length === 0 && (
               <p className="text-[11px] text-zinc-500">
-                Activa el toggle <strong>Modo Demo</strong> en el Dashboard de Admin o Developer para ver los 20 servicios de ejemplo.
+                El administrador debe cargar el menú de servicios.
               </p>
             )}
           </div>
@@ -218,13 +227,13 @@ export const ServicesScreen: React.FC = () => {
               >
                 <div>
                   <div className="text-[12px] font-bold text-white leading-tight">{addon.name}</div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5 leading-snug">{addon.description}</div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5 leading-snug">{addon.description}</div>
                 </div>
                 <div className="pt-1 border-t border-zinc-800/80">
                   <div className="text-[12px] font-display font-bold text-red-400">
                     +{formatBrl(c.brl)}
                   </div>
-                  <div className="text-[9.5px] text-zinc-500">
+                  <div className="text-[10.5px] text-zinc-500">
                     {formatUsd(c.usd)} · {formatVes(c.ves)}
                   </div>
                 </div>

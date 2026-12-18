@@ -1,73 +1,196 @@
-import React, { useState } from 'react';
-import {
-  Activity,
-  BellRing,
-  Check,
-  Database,
-  RefreshCw,
-  RotateCcw,
-  Shield,
-  Terminal,
-  X,
-} from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import React, { useMemo, useState } from 'react';
+import { Activity, Check, Database, Download, KeyRound, RefreshCw, RotateCcw, Shield, Terminal, X } from 'lucide-react';
+import { BTN_PRIMARY, INPUT } from '../components/styles';
+import { FlashMessage } from '../components/ui';
+import { useApp } from '../context/app-context';
 import { PERMISSION_LABELS, ROLE_CONFIGS, ROLE_ORDER } from '../data/roles';
+import { useFlash } from '../hooks/useFlash';
+import { downloadFile } from '../lib/csv';
+import { STAFF_ROLES, staffPinStatus } from '../lib/pins';
+import type { StaffRole } from '../types';
+
+// ───────────── PIN del personal ─────────────
+
+const PinManager: React.FC = () => {
+  const { role, setRolePin } = useApp();
+  const isAdmin = role === 'admin';
+  const [status, setStatus] = useState(staffPinStatus);
+  const [editing, setEditing] = useState<StaffRole | null>(null);
+  const [pin, setPin] = useState('');
+  const { flash, report } = useFlash();
+
+  return (
+    <section className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5 space-y-2.5">
+      <div className="flex items-center gap-2">
+        <KeyRound className="w-4 h-4 text-amber-300" />
+        <h2 className="text-[13.5px] font-bold text-white">PIN de acceso del personal</h2>
+      </div>
+      <p className="text-[12px] text-zinc-400">
+        {isAdmin
+          ? 'Asigna o cambia el PIN de cada rol. Se guarda cifrado en este dispositivo.'
+          : 'Solo el administrador asigna o cambia PIN.'}
+      </p>
+      <div className="space-y-1.5">
+        {STAFF_ROLES.map((r) => (
+          <div key={r} className="rounded-xl bg-black/35 border border-zinc-800 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase border ${ROLE_CONFIGS[r].badgeClass}`}>
+                  {ROLE_CONFIGS[r].shortLabel}
+                </span>
+                <span className={`text-[12px] ${status[r] ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {status[r] ? 'PIN asignado' : 'Sin PIN (no puede entrar)'}
+                </span>
+              </div>
+              {isAdmin && editing !== r && (
+                <button
+                  onClick={() => {
+                    setEditing(r);
+                    setPin('');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[12px] font-bold shrink-0"
+                >
+                  {status[r] ? 'Cambiar' : 'Asignar'}
+                </button>
+              )}
+            </div>
+            {isAdmin && editing === r && (
+              <form
+                className="flex items-center gap-1.5 mt-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (report(setRolePin(r, pin), `PIN de ${ROLE_CONFIGS[r].label} guardado.`)) {
+                    setStatus(staffPinStatus());
+                    setEditing(null);
+                    setPin('');
+                  }
+                }}
+              >
+                <input
+                  aria-label={`Nuevo PIN para ${ROLE_CONFIGS[r].label}`}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={8}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="4 a 8 dígitos"
+                  className={`${INPUT} flex-1`}
+                  autoFocus
+                />
+                <button type="submit" className={`${BTN_PRIMARY} px-3 py-2 text-[12px]`}>
+                  Guardar
+                </button>
+                <button type="button" onClick={() => setEditing(null)} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-[12px] font-bold">
+                  Cancelar
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+      <FlashMessage flash={flash} />
+    </section>
+  );
+};
+
+// ───────────── Datos del negocio ─────────────
+
+const DataModeSection: React.FC = () => {
+  const { data, setDemoMode, resetBusinessData } = useApp();
+  const [confirm, setConfirm] = useState<'mode' | 'reset' | null>(null);
+  const { flash, report } = useFlash();
+  const demo = data.demoMode;
+
+  return (
+    <section className={`rounded-2xl border p-3.5 space-y-2.5 ${demo ? 'bg-emerald-950/20 border-emerald-500/35' : 'bg-[#121216] border-zinc-800'}`}>
+      <div className="flex items-center gap-2">
+        <Database className={`w-4 h-4 ${demo ? 'text-emerald-300' : 'text-zinc-400'}`} />
+        <h2 className="text-[13.5px] font-bold text-white">Datos: {demo ? 'modo demostración' : 'modo negocio real'}</h2>
+      </div>
+      <p className="text-[12px] text-zinc-400">
+        {demo
+          ? 'Se muestran clientes, reservas y ventas de ejemplo para conocer la app.'
+          : 'Arranca limpio: sin clientes de prueba y con la tienda en stock 0 hasta cargar inventario.'}
+      </p>
+
+      {confirm ? (
+        <div className="rounded-xl bg-black/40 border border-red-500/40 p-2.5 space-y-2">
+          <p className="text-[12px] text-zinc-200">
+            {confirm === 'mode'
+              ? `Esto reemplaza TODOS los datos actuales por ${demo ? 'un negocio vacío' : 'datos de ejemplo'}. No se puede deshacer.`
+              : 'Esto borra todos los datos actuales y los vuelve al estado inicial. No se puede deshacer.'}
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => {
+                const res = confirm === 'mode' ? setDemoMode(!demo) : resetBusinessData();
+                report(res, 'Datos reemplazados.');
+                setConfirm(null);
+              }}
+              className="py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold"
+            >
+              Sí, continuar
+            </button>
+            <button onClick={() => setConfirm(null)} className="py-2 rounded-lg bg-zinc-800 text-zinc-200 text-[12px] font-bold">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5">
+          <button onClick={() => setConfirm('mode')} className="py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[12px] font-bold">
+            {demo ? 'Pasar a negocio real' : 'Cargar demostración'}
+          </button>
+          <button
+            onClick={() => setConfirm('reset')}
+            className="py-2 rounded-xl bg-red-950/35 border border-red-500/40 text-red-300 text-[12px] font-bold flex items-center justify-center gap-1"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Reiniciar datos
+          </button>
+        </div>
+      )}
+      <FlashMessage flash={flash} />
+    </section>
+  );
+};
+
+// ───────────── Roles ─────────────
 
 export const RolesScreen: React.FC = () => {
-  const { role, setRole } = useApp();
+  const { role, session, can } = useApp();
+  const staffColumns = ROLE_ORDER.filter((r): r is StaffRole => r !== 'cliente');
 
   return (
     <div className="px-3.5 py-3.5 space-y-4">
       <div>
-        <div className="flex items-center gap-1.5 text-purple-400 text-[10px] font-bold uppercase tracking-widest">
+        <div className="flex items-center gap-1.5 text-purple-400 text-[11px] font-bold uppercase tracking-widest">
           <Shield className="w-3.5 h-3.5" />
-          RBAC Multi-Rol
+          Accesos
         </div>
-        <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">
-          Roles y Permisos
-        </h1>
-        <p className="text-[11px] text-zinc-400 mt-0.5">
-          Cada rol tiene su propia barra inferior (downbar), menú lateral y permisos.
+        <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">Roles, PIN y datos</h1>
+        <p className="text-[12px] text-zinc-400 mt-0.5">
+          Sesión actual: <strong className="text-zinc-200">{session.name}</strong> ({ROLE_CONFIGS[role].label}). Para cambiar de rol, cierra sesión y entra con el PIN de ese rol.
         </p>
       </div>
 
-      {/* Selector rápido */}
+      <PinManager />
+      {can('canManageRoles') && <DataModeSection />}
+
       <div className="space-y-2">
         {ROLE_ORDER.map((rId) => {
           const cfg = ROLE_CONFIGS[rId];
           const active = role === rId;
           return (
-            <article
-              key={rId}
-              className={`rounded-2xl border p-3.5 space-y-2 ${
-                active ? 'bg-[#17171d] border-red-500/45' : 'bg-[#121216] border-zinc-800'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-[15px] text-white">{cfg.label}</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase border ${cfg.badgeClass}`}>
-                      {cfg.bottomNav.length} tabs
-                    </span>
-                  </div>
-                  <p className="text-[10.5px] text-zinc-400 mt-0.5">{cfg.description}</p>
-                </div>
-                <button
-                  onClick={() => setRole(rId)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold shrink-0 ${
-                    active ? 'bg-emerald-600 text-white' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                  }`}
-                >
-                  {active ? 'Activo' : 'Probar'}
-                </button>
+            <article key={rId} className={`rounded-2xl border p-3.5 space-y-2 ${active ? 'bg-[#17171d] border-red-500/45' : 'bg-[#121216] border-zinc-800'}`}>
+              <div className="flex items-center gap-2">
+                <span className="font-display font-bold text-[15px] text-white">{cfg.label}</span>
+                {active && <span className="px-1.5 py-0.5 rounded bg-emerald-600/25 text-emerald-300 text-[10.5px] font-bold">Tu rol</span>}
               </div>
+              <p className="text-[12px] text-zinc-400">{cfg.description}</p>
               <div className="flex flex-wrap gap-1 pt-1 border-t border-zinc-800/80">
                 {cfg.bottomNav.map((nav) => (
-                  <span
-                    key={nav.id}
-                    className="px-2 py-0.5 rounded-full bg-black/50 border border-zinc-800 text-[9.5px] text-zinc-300"
-                  >
+                  <span key={nav.id} className="px-2 py-0.5 rounded-full bg-black/50 border border-zinc-800 text-[11px] text-zinc-300">
                     {nav.label}
                   </span>
                 ))}
@@ -77,17 +200,21 @@ export const RolesScreen: React.FC = () => {
         })}
       </div>
 
-      {/* Matriz de permisos */}
       <section className="space-y-2">
-        <h2 className="font-display font-bold text-[15px] text-white">Matriz de Permisos</h2>
+        <h2 className="font-display font-bold text-[15px] text-white">Matriz de permisos</h2>
         <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-[#121216]">
-          <table className="w-full text-[10px]">
+          <table className="w-full text-[11.5px]">
+            <caption className="sr-only">Permisos por rol del personal</caption>
             <thead>
               <tr className="border-b border-zinc-800 text-zinc-400">
-                <th className="text-left p-2.5 font-semibold">Función</th>
-                {(['operador', 'gerente', 'admin', 'developer'] as const).map((r) => (
-                  <th key={r} className="p-2 text-center font-bold uppercase">
-                    {r.slice(0, 3)}
+                <th scope="col" className="text-left p-2.5 font-semibold">
+                  Función
+                </th>
+                {staffColumns.map((r) => (
+                  <th key={r} scope="col" className="p-2 text-center font-bold">
+                    <abbr title={ROLE_CONFIGS[r].label} className="no-underline">
+                      {ROLE_CONFIGS[r].shortLabel.slice(0, 4)}
+                    </abbr>
                   </th>
                 ))}
               </tr>
@@ -95,15 +222,17 @@ export const RolesScreen: React.FC = () => {
             <tbody>
               {PERMISSION_LABELS.map((perm) => (
                 <tr key={perm.key} className="border-b border-zinc-800/50 last:border-b-0">
-                  <td className="p-2.5 text-zinc-300">{perm.label}</td>
-                  {(['operador', 'gerente', 'admin', 'developer'] as const).map((r) => {
+                  <th scope="row" className="p-2.5 text-left font-normal text-zinc-300">
+                    {perm.label}
+                  </th>
+                  {staffColumns.map((r) => {
                     const allowed = ROLE_CONFIGS[r].permissions[perm.key];
                     return (
                       <td key={r} className="p-2 text-center">
                         {allowed ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400 mx-auto" />
+                          <Check className="w-3.5 h-3.5 text-emerald-400 mx-auto" aria-label="Sí" />
                         ) : (
-                          <X className="w-3 h-3 text-zinc-700 mx-auto" />
+                          <X className="w-3 h-3 text-zinc-700 mx-auto" aria-label="No" />
                         )}
                       </td>
                     );
@@ -118,141 +247,113 @@ export const RolesScreen: React.FC = () => {
   );
 };
 
+// ───────────── Sistema (desarrollador) ─────────────
+
 export const SystemScreen: React.FC = () => {
-  const {
-    rates,
-    ratesLoading,
-    updateRatesNow,
-    pushPermission,
-    triggerPushAlert,
-    resetDemoData,
-    clients,
-    bookings,
-    products,
-    storeOrders,
-  } = useApp();
+  const { data, rates, ratesLoading, updateRatesNow, pushPermission, storageOk, today } = useApp();
+  const [showDiag, setShowDiag] = useState(false);
 
-  const [pingResult, setPingResult] = useState<string | null>(null);
+  // Tamaño aproximado de lo guardado (localStorage usa UTF-16: 2 bytes por carácter).
+  const storageKb = useMemo(() => Math.round((JSON.stringify(data).length * 2) / 1024), [data]);
 
-  const runApiDiag = async () => {
-    setPingResult('Consultando APIs en vivo...');
-    await updateRatesNow();
-    setPingResult(
-      JSON.stringify(
-        {
-          usdtBrl: { rate: rates.usdtToBrl, source: rates.brlSource, live: rates.isLiveBrl },
-          ven: {
-            oficial: rates.vesOficial,
-            paralelo: rates.vesParalelo,
-            divisor: rates.divisor,
-            source: rates.vesSource,
-            live: rates.isLiveVes,
-          },
-          swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
-          pushPermission,
-        },
-        null,
-        2
-      )
-    );
+  const swSupported = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+  const swActive = swSupported && !!navigator.serviceWorker.controller;
+
+  // El diagnóstico se arma con las tasas actuales en cada render: tras la consulta muestra lo recién recibido.
+  const diagnostic = JSON.stringify(
+    {
+      usdtBrl: { rate: rates.usdtToBrl, source: rates.brlSource, live: rates.isLiveBrl, updatedAt: rates.brlUpdatedAt },
+      ven: {
+        oficial: rates.vesOficial,
+        paralelo: rates.vesParalelo,
+        mode: rates.venMode,
+        divisor: rates.divisor,
+        source: rates.vesSource,
+        live: rates.isLiveVes,
+        updatedAt: rates.vesUpdatedAt,
+      },
+      fetchedAt: rates.fetchedAt ? new Date(rates.fetchedAt).toISOString() : null,
+      serviceWorker: { supported: swSupported, controlling: swActive, mode: import.meta.env.PROD ? 'production' : 'development' },
+      pushPermission,
+      storage: { ok: storageOk, approxKb: storageKb },
+    },
+    null,
+    2
+  );
+
+  const downloadBackup = () => {
+    const backup = JSON.stringify({ exportedAt: new Date().toISOString(), data }, null, 2);
+    downloadFile(`respaldo-ekp-${today}.json`, backup, 'application/json');
   };
 
   return (
     <div className="px-3.5 py-3.5 space-y-4">
       <div>
-        <div className="flex items-center gap-1.5 text-purple-400 text-[10px] font-bold uppercase tracking-widest">
+        <div className="flex items-center gap-1.5 text-purple-400 text-[11px] font-bold uppercase tracking-widest">
           <Terminal className="w-3.5 h-3.5" />
-          Consola Developer
+          Consola técnica
         </div>
-        <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">
-          Sistema & Diagnóstico
-        </h1>
+        <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">Sistema y diagnóstico</h1>
       </div>
 
-      {/* Estado rápido */}
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3">
-          <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-bold uppercase">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-bold uppercase">
             <Activity className="w-3.5 h-3.5 text-emerald-400" />
-            APIs Live
+            APIs
           </div>
-          <div className="text-[12px] font-bold text-white mt-1">
-            USDT/BRL: {rates.isLiveBrl ? 'OK' : 'Fallback'}
-          </div>
-          <div className="text-[11px] text-zinc-400">
-            VEN BCV: {rates.isLiveVes ? 'OK' : 'Fallback'}
-          </div>
+          <div className="text-[12.5px] font-bold text-white mt-1">USDT/BRL: {rates.isLiveBrl ? 'En vivo' : 'Respaldo'}</div>
+          <div className="text-[12px] text-zinc-400">VES: {rates.isLiveVes ? 'En vivo' : 'Respaldo'}</div>
         </div>
-
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3">
-          <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-bold uppercase">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-bold uppercase">
             <Database className="w-3.5 h-3.5 text-sky-400" />
-            Estado Local
+            Datos locales
           </div>
-          <div className="text-[11.5px] font-bold text-white mt-1">
-            {clients.length} clientes · {bookings.length} turnos
+          <div className="text-[12.5px] font-bold text-white mt-1">
+            {data.clients.length} clientes · {data.bookings.length} reservas
           </div>
-          <div className="text-[10.5px] text-zinc-400">
-            {products.length} prod · {storeOrders.length} pedidos
+          <div className={`text-[12px] ${storageOk ? 'text-zinc-400' : 'text-red-400 font-bold'}`}>
+            {storageOk ? `≈ ${storageKb} KB guardados` : 'No se pudo guardar'}
           </div>
         </div>
       </div>
 
-      {/* Botones técnicos */}
       <div className="grid grid-cols-2 gap-2">
         <button
-          onClick={() => void runApiDiag()}
+          onClick={() => {
+            setShowDiag(true);
+            void updateRatesNow();
+          }}
           disabled={ratesLoading}
-          className="py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-purple-500/50 text-white text-[11.5px] font-bold flex items-center justify-center gap-1.5"
+          className="py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-purple-500/50 text-white text-[12px] font-bold flex items-center justify-center gap-1.5"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${ratesLoading ? 'animate-spin' : ''}`} />
-          Test APIs JSON
+          Consultar APIs
         </button>
         <button
-          onClick={() =>
-            triggerPushAlert(
-              '🧪 Push de prueba (Developer)',
-              'El Service Worker y el banner in-app responden correctamente.',
-              'vehiculo_listo'
-            )
-          }
-          className="py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-red-500/50 text-white text-[11.5px] font-bold flex items-center justify-center gap-1.5"
+          onClick={downloadBackup}
+          className="py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-sky-500/50 text-white text-[12px] font-bold flex items-center justify-center gap-1.5"
         >
-          <BellRing className="w-3.5 h-3.5 text-red-400" />
-          Test Push
+          <Download className="w-3.5 h-3.5 text-sky-400" />
+          Respaldo JSON
         </button>
       </div>
 
-      {pingResult && (
-        <pre className="rounded-2xl bg-black border border-zinc-800 p-3 text-[10px] text-emerald-300 overflow-x-auto leading-relaxed">
-          {pingResult}
+      {showDiag && (
+        <pre aria-live="polite" className="rounded-2xl bg-black border border-zinc-800 p-3 text-[11px] text-emerald-300 overflow-x-auto leading-relaxed">
+          {ratesLoading ? 'Consultando APIs…' : diagnostic}
         </pre>
       )}
 
-      {/* Endpoints configurados */}
-      <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5 space-y-2 text-[10.5px]">
-        <div className="font-bold text-white uppercase tracking-wider text-[10px]">
-          Endpoints Activos
-        </div>
-        <div className="text-zinc-400 font-mono break-all">
-          • https://api.binance.com/api/v3/ticker/price?symbol=USDTBRL
-        </div>
-        <div className="text-zinc-400 font-mono break-all">
-          • https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=brl
-        </div>
-        <div className="text-zinc-400 font-mono break-all">
-          • https://ve.dolarapi.com/v1/dolares
-        </div>
+      <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5 space-y-2 text-[11.5px]">
+        <div className="font-bold text-white uppercase tracking-wider text-[11px]">Fuentes de tasas</div>
+        <div className="text-zinc-400 font-mono break-all">• https://api.binance.com/api/v3/ticker/price?symbol=USDTBRL</div>
+        <div className="text-zinc-400 font-mono break-all">• https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=brl</div>
+        <div className="text-zinc-400 font-mono break-all">• https://ve.dolarapi.com/v1/dolares</div>
       </div>
 
-      {/* Reset demo */}
-      <button
-        onClick={resetDemoData}
-        className="w-full py-2.5 rounded-xl bg-red-950/35 border border-red-500/40 hover:bg-red-900/40 text-red-300 text-[12px] font-bold flex items-center justify-center gap-1.5"
-      >
-        <RotateCcw className="w-3.5 h-3.5" />
-        Reiniciar datos demo (localStorage)
-      </button>
+      <p className="text-[11.5px] text-zinc-500">El cambio de modo demo y el reinicio de datos están en «Roles, PIN y datos», con confirmación.</p>
     </div>
   );
 };

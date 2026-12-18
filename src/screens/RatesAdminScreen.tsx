@@ -7,7 +7,9 @@ import {
   TrendingUp,
   WifiOff,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { FlashMessage } from '../components/ui';
+import { useApp } from '../context/app-context';
+import { useFlash } from '../hooks/useFlash';
 import {
   DEFAULT_DIVISOR,
   convertFromBrl,
@@ -23,6 +25,7 @@ import type { CurrencyCode } from '../types';
 
 export const RatesAdminScreen: React.FC = () => {
   const {
+    can,
     roleConfig,
     rates,
     ratesLoading,
@@ -34,8 +37,9 @@ export const RatesAdminScreen: React.FC = () => {
     resetRatesToApi,
   } = useApp();
 
-  const canView = roleConfig.permissions.canViewRates;
-  const canEdit = roleConfig.permissions.canEditRates;
+  const canView = can('canViewRates');
+  const canEdit = can('canEditRates');
+  const { flash, show } = useFlash();
 
   const [inputAmount, setInputAmount] = useState('42.50');
   const [inputCurrency, setInputCurrency] = useState<CurrencyCode>('BRL');
@@ -69,7 +73,7 @@ export const RatesAdminScreen: React.FC = () => {
   const activeVes = getActiveVesRate(rates);
   const activeUsdtBrl = getActiveUsdtBrlRate(rates);
   const lastSync = rates.fetchedAt
-    ? new Date(rates.fetchedAt).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(rates.fetchedAt).toLocaleString('es-VE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
     : 'Sin sincronizar';
 
   return (
@@ -78,14 +82,14 @@ export const RatesAdminScreen: React.FC = () => {
         <div>
           <div className="flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-red-400" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-red-400">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-red-400">
               Solo Dashboard Interno
             </span>
           </div>
           <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">
             Tasas BRL/USDT & VEN
           </h1>
-          <p className="text-[10.5px] text-zinc-400">Última sincronización: {lastSync}</p>
+          <p className="text-[11.5px] text-zinc-400">Última sincronización: {lastSync}</p>
         </div>
 
         <button
@@ -102,7 +106,7 @@ export const RatesAdminScreen: React.FC = () => {
       <div className="grid grid-cols-2 gap-2.5">
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
               USDT / BRL
             </span>
             {rates.isLiveBrl ? (
@@ -114,14 +118,14 @@ export const RatesAdminScreen: React.FC = () => {
           <div className="font-display font-bold text-[21px] text-emerald-400 mt-1">
             R$ {activeUsdtBrl.toFixed(4)}
           </div>
-          <div className="text-[9.5px] text-zinc-500 mt-0.5 truncate">
+          <div className="text-[10.5px] text-zinc-500 mt-0.5 truncate">
             {rates.manualBrlOverride ? 'Valor manual' : rates.brlSource}
           </div>
         </div>
 
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
               Dólar API VEN
             </span>
             {rates.isLiveVes ? (
@@ -133,7 +137,7 @@ export const RatesAdminScreen: React.FC = () => {
           <div className="font-display font-bold text-[21px] text-white mt-1">
             Bs. {activeVes.toFixed(2)}
           </div>
-          <div className="text-[9.5px] text-zinc-500 mt-0.5 truncate">
+          <div className="text-[10.5px] text-zinc-500 mt-0.5 truncate">
             {rates.manualVesOverride
               ? 'Valor manual'
               : `${rates.vesSource} (${rates.venMode === 'oficial' ? 'BCV' : 'Paralelo'})`}
@@ -169,7 +173,7 @@ export const RatesAdminScreen: React.FC = () => {
 
       {/* Fórmula */}
       <div className="rounded-2xl bg-red-950/25 border border-red-500/35 p-3.5 space-y-1.5">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-red-400">
+        <div className="text-[11px] font-bold uppercase tracking-widest text-red-400">
           Fórmula interna de conversión
         </div>
         <div className="font-mono text-[11.5px] text-zinc-100 bg-black/50 rounded-xl px-3 py-2 border border-red-500/20">
@@ -188,6 +192,7 @@ export const RatesAdminScreen: React.FC = () => {
         </div>
         <div className="flex gap-2">
           <input
+            aria-label="Monto a convertir"
             type="number"
             inputMode="decimal"
             value={inputAmount}
@@ -195,6 +200,7 @@ export const RatesAdminScreen: React.FC = () => {
             className="flex-1 rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[15px] font-display font-bold text-white focus:outline-none focus:border-red-500"
           />
           <select
+            aria-label="Moneda del monto"
             value={inputCurrency}
             onChange={(e) => setInputCurrency(e.target.value as CurrencyCode)}
             className="rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-[12px] font-bold text-white"
@@ -206,29 +212,32 @@ export const RatesAdminScreen: React.FC = () => {
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-black/45 border border-zinc-800 p-2">
-            <div className="text-[9.5px] text-zinc-500">Reais</div>
+            <div className="text-[10.5px] text-zinc-500">Reais</div>
             <div className="text-[12px] font-bold text-white mt-0.5 truncate">{formatBrl(conversion.brl)}</div>
           </div>
           <div className="rounded-xl bg-black/45 border border-zinc-800 p-2">
-            <div className="text-[9.5px] text-zinc-500">USDT / USD</div>
+            <div className="text-[10.5px] text-zinc-500">USDT / USD</div>
             <div className="text-[12px] font-bold text-emerald-400 mt-0.5 truncate">{formatUsd(conversion.usd)}</div>
           </div>
           <div className="rounded-xl bg-black/45 border border-zinc-800 p-2">
-            <div className="text-[9.5px] text-zinc-500">Bolívares</div>
+            <div className="text-[10.5px] text-zinc-500">Bolívares</div>
             <div className="text-[12px] font-bold text-red-400 mt-0.5 truncate">{formatVes(conversion.ves)}</div>
           </div>
         </div>
       </div>
 
+      <FlashMessage flash={flash} />
+
       {/* Edición solo para Admin / Developer */}
       {canEdit ? (
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5 space-y-3">
-          <div className="text-[11.5px] font-bold text-white">Parámetros avanzados (Admin/Dev)</div>
+          <div className="text-[11.5px] font-bold text-white">Ajustes manuales</div>
           <div className="flex items-center gap-2">
-            <label className="text-[11px] text-zinc-400 flex-1">
+            <label htmlFor="rt-divisor" className="text-[11px] text-zinc-400 flex-1">
               Divisor BRL → Bs. (defecto {DEFAULT_DIVISOR})
             </label>
             <input
+              id="rt-divisor"
               type="number"
               step="0.01"
               value={divisorDraft}
@@ -238,7 +247,12 @@ export const RatesAdminScreen: React.FC = () => {
             <button
               onClick={() => {
                 const n = parseFloat(divisorDraft.replace(',', '.'));
-                if (n > 0) setDivisor(n);
+                if (!(n > 0) || !Number.isFinite(n)) {
+                  show('El divisor debe ser un número mayor a 0.', 'error');
+                  return;
+                }
+                setDivisor(n);
+                show(`Divisor fijado en ÷ ${n}.`);
               }}
               className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold"
             >
@@ -247,8 +261,9 @@ export const RatesAdminScreen: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] text-zinc-500 block mb-1">Bs./USD manual</label>
+              <label htmlFor="rt-ves" className="text-[11px] text-zinc-500 block mb-1">Bs./USD manual</label>
               <input
+                id="rt-ves"
                 type="number"
                 step="0.01"
                 placeholder="Automático API"
@@ -258,8 +273,9 @@ export const RatesAdminScreen: React.FC = () => {
               />
             </div>
             <div>
-              <label className="text-[10px] text-zinc-500 block mb-1">BRL/USDT manual</label>
+              <label htmlFor="rt-brl" className="text-[11px] text-zinc-500 block mb-1">BRL/USDT manual</label>
               <input
+                id="rt-brl"
                 type="number"
                 step="0.0001"
                 placeholder="Automático API"
@@ -272,10 +288,15 @@ export const RatesAdminScreen: React.FC = () => {
           <div className="flex gap-2">
             <button
               onClick={() => {
-                const v = parseFloat(vesManualDraft.replace(',', '.'));
-                const b = parseFloat(brlManualDraft.replace(',', '.'));
-                setManualVesOverride(v > 0 ? v : null);
-                setManualBrlOverride(b > 0 ? b : null);
+                const v = vesManualDraft.trim() ? parseFloat(vesManualDraft.replace(',', '.')) : null;
+                const b = brlManualDraft.trim() ? parseFloat(brlManualDraft.replace(',', '.')) : null;
+                if ((v !== null && !(v > 0)) || (b !== null && !(b > 0))) {
+                  show('Las tasas manuales deben ser mayores a 0 (o déjalas vacías para usar la API).', 'error');
+                  return;
+                }
+                setManualVesOverride(v);
+                setManualBrlOverride(b);
+                show(v === null && b === null ? 'Usando tasas automáticas de la API.' : 'Tasas manuales aplicadas.');
               }}
               className="flex-1 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-[11.5px] font-bold"
             >
@@ -287,6 +308,7 @@ export const RatesAdminScreen: React.FC = () => {
                 setVesManualDraft('');
                 setBrlManualDraft('');
                 void resetRatesToApi();
+                show('Restableciendo tasas automáticas…', 'info');
               }}
               className="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-[11.5px] font-semibold flex items-center gap-1"
             >
@@ -297,7 +319,7 @@ export const RatesAdminScreen: React.FC = () => {
         </div>
       ) : (
         <div className="rounded-xl bg-zinc-900/60 border border-zinc-800 px-3 py-2.5 text-[11px] text-zinc-400">
-          Modo <strong>solo lectura</strong> para el rol {roleConfig.label}. Solo Admin y Developer pueden modificar tasas o el divisor.
+          Modo <strong>solo lectura</strong> para el rol {roleConfig.label}. Solo el administrador y el desarrollador cambian tasas o el divisor.
         </div>
       )}
     </div>

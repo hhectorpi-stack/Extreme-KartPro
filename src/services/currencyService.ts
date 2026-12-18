@@ -5,7 +5,7 @@ const STORAGE_KEY = 'ekp_exchange_rates_v2';
 export const DEFAULT_DIVISOR = 4.25;
 
 // Respaldo únicamente si no hay conexión y no existe caché previo.
-// Se reemplaza automáticamente por Binance USDT/BRL + ve.dolarapi.com.
+// Se reemplaza automáticamente por Binance/CoinGecko (USDT/BRL) + ve.dolarapi.com.
 export const DEFAULT_RATES: ExchangeRates = {
   vesOficial: 940.7704,
   vesParalelo: 1076.036,
@@ -164,37 +164,38 @@ async function fetchUsdtBrlRate(): Promise<{
   return null;
 }
 
-export async function refreshLiveRates(current: ExchangeRates): Promise<ExchangeRates> {
+/**
+ * Consulta las APIs y devuelve SOLO los campos que vienen de ellas.
+ * Quien llama lo mezcla con el estado más reciente, así una tasa manual
+ * cambiada mientras la consulta estaba en curso no se pierde.
+ */
+export async function fetchLiveRatePatch(): Promise<Partial<ExchangeRates>> {
   const [venResult, brlResult] = await Promise.allSettled([
     fetchVenezuelaRates(),
     fetchUsdtBrlRate(),
   ]);
 
-  const next: ExchangeRates = {
-    ...current,
-    fetchedAt: Date.now(),
-  };
+  const patch: Partial<ExchangeRates> = { fetchedAt: Date.now() };
 
   if (venResult.status === 'fulfilled') {
     const v = venResult.value;
-    if (v.oficial) next.vesOficial = v.oficial;
-    if (v.paralelo) next.vesParalelo = v.paralelo;
+    if (v.oficial) patch.vesOficial = v.oficial;
+    if (v.paralelo) patch.vesParalelo = v.paralelo;
     if (v.oficial || v.paralelo) {
-      next.isLiveVes = true;
-      next.vesSource = v.source;
-      next.vesUpdatedAt = v.updatedAt || new Date().toISOString();
+      patch.isLiveVes = true;
+      patch.vesSource = v.source;
+      patch.vesUpdatedAt = v.updatedAt || new Date().toISOString();
     }
   }
 
   if (brlResult.status === 'fulfilled' && brlResult.value) {
-    next.usdtToBrl = brlResult.value.usdtToBrl;
-    next.isLiveBrl = true;
-    next.brlSource = brlResult.value.source;
-    next.brlUpdatedAt = brlResult.value.updatedAt || new Date().toISOString();
+    patch.usdtToBrl = brlResult.value.usdtToBrl;
+    patch.isLiveBrl = true;
+    patch.brlSource = brlResult.value.source;
+    patch.brlUpdatedAt = brlResult.value.updatedAt || new Date().toISOString();
   }
 
-  saveCachedRates(next);
-  return next;
+  return patch;
 }
 
 export function getActiveVesRate(rates: ExchangeRates, mode?: VenRateMode): number {

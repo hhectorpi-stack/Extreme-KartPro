@@ -1,5 +1,5 @@
 import React from 'react';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/app-context';
 import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
 
 interface PriceDisplayProps {
@@ -15,7 +15,8 @@ export const PriceDisplay: React.FC<PriceDisplayProps> = ({
   size = 'md',
   compact = false,
 }) => {
-  const { displayCurrency, rates } = useApp();
+  const { data, rates } = useApp();
+  const displayCurrency = data.displayCurrency;
   const c = convertFromBrl(priceBrl, rates);
 
   const primary =
@@ -43,7 +44,7 @@ export const PriceDisplay: React.FC<PriceDisplayProps> = ({
       <div className={`${primaryClass} leading-none`}>{primary}</div>
       {!compact && (
         <div
-          className={`flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-zinc-400 font-medium ${
+          className={`flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[11px] text-zinc-400 font-medium ${
             align === 'right' ? 'justify-end' : 'justify-start'
           }`}
         >

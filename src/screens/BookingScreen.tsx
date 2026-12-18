@@ -1,751 +1,763 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Bell,
+  BadgeCheck,
   Cake,
   CalendarClock,
   Check,
   CheckCircle2,
-  ChevronRight,
   Clock,
   FileText,
+  Gift,
   Pencil,
+  Search,
   Tag,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import {
-  ADDONS_CATALOG,
-  PAYMENT_METHODS,
-  STAGE_LABELS,
-  STAGE_ORDER,
-  TIME_SLOTS,
-  VEHICLE_TYPES,
-} from '../data/catalog';
-import {
-  convertFromBrl,
-  formatBrl,
-  formatUsd,
-  formatVes,
-  getActiveUsdtBrlRate,
-  getActiveVesRate,
-} from '../services/currencyService';
-import type { PaymentMethod, VehicleTypeId } from '../types';
+import { PaymentMethodPicker } from '../components/PaymentMethodPicker';
+import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL, SELECT } from '../components/styles';
+import { EmptyState, FlashMessage, Modal, PaymentBadge } from '../components/ui';
+import { useApp } from '../context/app-context';
+import { ADDONS_CATALOG, STAGE_LABELS, TIME_SLOTS, VEHICLE_TYPES, vehicleMultiplier } from '../data/catalog';
+import { useFlash } from '../hooks/useFlash';
+import { checkDynamicCoupon, couponValueLabel, normalizeCode } from '../lib/coupons';
+import { addDaysLocal, formatDateShort } from '../lib/dates';
+import { firstOpenSlot, slotState } from '../lib/queue';
+import { convertFromBrl, formatBrl, formatUsd, formatVes } from '../services/currencyService';
+import { quoteBooking } from '../state/bookingQuote';
+import { bookingsForViewer } from '../state/selectors';
+import type { Booking, ClientRecord, PaymentMethod, VehicleTypeId } from '../types';
 
-export const BookingScreen: React.FC = () => {
-  const {
-    preselectedServiceId,
-    clearPreselectedService,
-    services,
-    rates,
-    customer,
-    bookings,
-    createBooking,
-    updateBookingVehicle,
-    advanceBookingStage,
-    setBookingStage,
-    cancelBooking,
-    birthdayPromo,
-    isCustomerBirthdayToday,
-    roleConfig,
-    dynamicCoupons,
-    incrementCouponUse,
-    setReceiptBookingId,
-  } = useApp();
+const STEP_TITLE = 'text-[12px] font-bold uppercase tracking-wider text-zinc-300';
 
-  const canEditVehicle = roleConfig.permissions.canManageQueue;
+/** Buscador de clientes para el personal (nombre, ID, placa o teléfono). */
+const ClientPicker: React.FC<{
+  clients: ClientRecord[];
+  selected: ClientRecord | null;
+  onSelect: (c: ClientRecord | null) => void;
+  ownerName: string;
+  onOwnerName: (v: string) => void;
+}> = ({ clients, selected, onSelect, ownerName, onOwnerName }) => {
+  const [q, setQ] = useState('');
+  const results = useMemo(() => {
+    const term = q.trim().toUpperCase();
+    if (term.length < 2) return [];
+    const digits = term.replace(/\D/g, '');
+    return clients
+      .filter(
+        (c) =>
+          c.name.toUpperCase().includes(term) ||
+          c.id.includes(term.replace(/[\s-]/g, '')) ||
+          c.savedPlates.some((p) => p.includes(term.replace(/[\s-]/g, ''))) ||
+          (digits.length >= 4 && c.phone.replace(/\D/g, '').includes(digits))
+      )
+      .slice(0, 5);
+  }, [clients, q]);
 
-  const [view, setView] = useState<'nueva' | 'lista'>('nueva');
-  const [vehicleType, setVehicleType] = useState<VehicleTypeId>('sedan');
-  const [serviceId, setServiceId] = useState<string>(preselectedServiceId || services[0]?.id || '');
+  if (selected) {
+    return (
+      <div className="rounded-xl bg-zinc-900 border border-zinc-700 px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[13px] font-bold text-white truncate">{selected.name}</div>
+          <div className="text-[11px] text-zinc-400 font-mono">{selected.id}</div>
+        </div>
+        <button type="button" onClick={() => onSelect(null)} className="text-[12px] font-bold text-red-300 shrink-0">
+          Cambiar
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+        <label htmlFor="bk-client-q" className="sr-only">Buscar cliente</label>
+        <input
+          id="bk-client-q"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Buscar por nombre, ID, placa o teléfono"
+          className={`${INPUT} pl-9`}
+          autoComplete="off"
+        />
+      </div>
+      {results.length > 0 && (
+        <ul className="rounded-xl border border-zinc-800 divide-y divide-zinc-800 overflow-hidden">
+          {results.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(c);
+                  setQ('');
+                }}
+                className="w-full text-left px-3 py-2 bg-zinc-950 hover:bg-zinc-900 text-[12.5px]"
+              >
+                <span className="font-semibold text-white">{c.name}</span>{' '}
+                <span className="text-zinc-500 font-mono">
+                  {c.id} · {c.plate}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <label htmlFor="bk-owner" className={LABEL}>…o cliente sin registro (no suma sellos)</label>
+        <input id="bk-owner" value={ownerName} onChange={(e) => onOwnerName(e.target.value)} placeholder="Nombre del cliente" className={INPUT} />
+      </div>
+    </div>
+  );
+};
+
+const BookingForm: React.FC<{ onCreated: (b: Booking) => void }> = ({ onCreated }) => {
+  const { data, me, isStaff, today, nowMinutes, rates, createBooking, preselectedServiceId, clearPreselectedService } = useApp();
+  const services = data.services;
+
+  const [staffClient, setStaffClient] = useState<ClientRecord | null>(null);
+  const [ownerName, setOwnerName] = useState('');
+  const client = isStaff ? staffClient : me;
+
+  const [vehicleType, setVehicleType] = useState<VehicleTypeId>(me?.vehicleType ?? 'sedan');
+  const [serviceId, setServiceId] = useState<string>(preselectedServiceId ?? services[0]?.id ?? '');
   const [addonIds, setAddonIds] = useState<string[]>([]);
-  const [applyBirthdayDiscount, setApplyBirthdayDiscount] = useState(isCustomerBirthdayToday);
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
-  const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [editingBkId, setEditingBkId] = useState<string | null>(null);
-  const [editBkPlate, setEditBkPlate] = useState('');
-  const [editBkModel, setEditBkModel] = useState('');
-  const [editBkType, setEditBkType] = useState<VehicleTypeId>('sedan');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [timeSlot, setTimeSlot] = useState('14:15');
-  const [plate, setPlate] = useState(customer.savedPlates[0] || '');
-  const [vehicleModel, setVehicleModel] = useState('Toyota Corolla');
-  const [vehicleColor, setVehicleColor] = useState('Negro');
+  const [date, setDate] = useState(today);
+  const [slotChoice, setSlotChoice] = useState<string | null>(null);
+  const [plate, setPlate] = useState(me?.plate || me?.savedPlates[0] || '');
+  const [vehicleModel, setVehicleModel] = useState(me?.vehicleModel ?? '');
+  const [vehicleColor, setVehicleColor] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix_brl');
   const [notes, setNotes] = useState('');
-  const [formError, setFormError] = useState('');
-  const [justBookedId, setJustBookedId] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [couponMsg, setCouponMsg] = useState<string | null>(null);
+  const [useFreeWash, setUseFreeWash] = useState(false);
+  const { flash, report } = useFlash(6000);
 
   useEffect(() => {
-    if (preselectedServiceId) {
-      setServiceId(preselectedServiceId);
-      setView('nueva');
-      clearPreselectedService();
-    }
+    if (preselectedServiceId) clearPreselectedService();
   }, [preselectedServiceId, clearPreselectedService]);
 
-  const selectedVehicle = VEHICLE_TYPES.find((v) => v.id === vehicleType) || VEHICLE_TYPES[0];
-  const selectedService = services.find((s) => s.id === serviceId) || services[0];
-
-  const appliedCoupon = useMemo(() => {
-    if (!appliedCouponCode) return null;
-    const found = dynamicCoupons.find((c) => c.code === appliedCouponCode);
-    if (!found || !found.active) return null;
-    if (found.maxUses !== null && found.usedCount >= found.maxUses) return null;
-    if (found.serviceScope === 'single' && selectedService && found.serviceId !== selectedService.id) {
-      return null;
+  const pickClient = (c: ClientRecord | null) => {
+    setStaffClient(c);
+    setUseFreeWash(false);
+    setCouponCode(null);
+    if (c) {
+      setPlate(c.plate || c.savedPlates[0] || '');
+      setVehicleModel(c.vehicleModel);
+      if (c.vehicleType) setVehicleType(c.vehicleType);
     }
-    return found;
-  }, [appliedCouponCode, dynamicCoupons, selectedService]);
-
-  const handleApplyCoupon = () => {
-    const code = couponInput.trim().toUpperCase();
-    if (!code) return;
-    const found = dynamicCoupons.find((c) => c.code === code);
-    const today = new Date().toISOString().slice(0, 10);
-
-    if (!found) {
-      setCouponMsg({ ok: false, text: `El cupón "${code}" no existe.` });
-      setAppliedCouponCode(null);
-      return;
-    }
-    if (!found.active) {
-      setCouponMsg({ ok: false, text: `El cupón "${code}" está pausado o agotado.` });
-      setAppliedCouponCode(null);
-      return;
-    }
-    if (found.expiresAt && found.expiresAt < today) {
-      setCouponMsg({ ok: false, text: `El cupón "${code}" venció el ${found.expiresAt}.` });
-      setAppliedCouponCode(null);
-      return;
-    }
-    if (found.maxUses !== null && found.usedCount >= found.maxUses) {
-      setCouponMsg({ ok: false, text: `El cupón "${code}" alcanzó su límite (${found.maxUses} uso/s).` });
-      setAppliedCouponCode(null);
-      return;
-    }
-    if (found.serviceScope === 'single' && selectedService && found.serviceId !== selectedService.id) {
-      setCouponMsg({
-        ok: false,
-        text: `Este cupón solo aplica para "${found.serviceName || 'otro servicio'}".`,
-      });
-      setAppliedCouponCode(null);
-      return;
-    }
-
-    setAppliedCouponCode(found.code);
-    setCouponMsg({
-      ok: true,
-      text: `Cupón ${found.code} aplicado (${found.discountType === 'percent' ? `${found.value}% OFF` : `-${formatBrl(found.value)}`}).`,
-    });
   };
 
-  const pricing = useMemo(() => {
-    const baseBrl = (selectedService?.priceBrl || 0) * selectedVehicle.multiplier;
-    const addonsBrl = addonIds.reduce((sum, id) => {
-      const found = ADDONS_CATALOG.find((a) => a.id === id);
-      return sum + (found?.priceBrl || 0);
-    }, 0);
-    const totalDuration =
-      (selectedService?.durationMin || 0) +
-      addonIds.reduce((sum, id) => sum + (ADDONS_CATALOG.find((a) => a.id === id)?.durationMin || 0), 0);
-    const subtotalBrl = Number((baseBrl + addonsBrl).toFixed(2));
-    const birthdayDiscountBrl =
-      isCustomerBirthdayToday && applyBirthdayDiscount
-        ? Number(((subtotalBrl * birthdayPromo.discountPercent) / 100).toFixed(2))
-        : 0;
-    const couponDiscountBrl = appliedCoupon
-      ? appliedCoupon.discountType === 'percent'
-        ? Number(((subtotalBrl * appliedCoupon.value) / 100).toFixed(2))
-        : Math.min(subtotalBrl, appliedCoupon.value)
-      : 0;
-    const totalBrl = Number(Math.max(0, subtotalBrl - birthdayDiscountBrl - couponDiscountBrl).toFixed(2));
-    return {
-      ...convertFromBrl(totalBrl, rates),
-      subtotalBrl,
-      discountBrl: birthdayDiscountBrl,
-      couponDiscountBrl,
-      duration: totalDuration,
-    };
-  }, [
-    selectedService,
-    selectedVehicle,
-    addonIds,
-    rates,
-    isCustomerBirthdayToday,
-    applyBirthdayDiscount,
-    birthdayPromo.discountPercent,
-    appliedCoupon,
-  ]);
+  // Si el horario elegido ya no está libre (cambió la fecha o pasó la hora), se toma el primero libre.
+  const slotOk = slotChoice && slotState(data.bookings, date, slotChoice, today, nowMinutes) === 'free';
+  const timeSlot = slotOk ? slotChoice : firstOpenSlot(data.bookings, TIME_SLOTS, date, today, nowMinutes);
 
-  const toggleAddon = (id: string) => {
-    setAddonIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const quote = quoteBooking(
+    data,
+    { clientId: client?.id ?? null, serviceId, addonIds, vehicleType, date, useFreeWash, couponCode },
+    today
+  );
+  const pricing = quote.pricing;
+  const totals = pricing ? convertFromBrl(pricing.totalBrl, rates) : null;
+  const multiplier = vehicleMultiplier(vehicleType);
+
+  const applyCoupon = () => {
+    const check = checkDynamicCoupon(data.dynamicCoupons, couponInput, { today, serviceId, clientId: client?.id ?? null });
+    if (check.ok) {
+      setCouponCode(check.coupon.code);
+      setCouponMsg(`Cupón ${check.coupon.code} aplicado (${couponValueLabel(check.coupon)}).`);
+    } else {
+      setCouponCode(null);
+      setCouponMsg(check.error);
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedService) {
-      setFormError('No hay servicios cargados todavía. Activa el Modo Demo en Admin.');
+    if (!timeSlot) {
+      report({ ok: false, error: 'No quedan horarios libres ese día. Elige otra fecha.' });
       return;
     }
-    if (!plate.trim()) {
-      setFormError('Ingresa la placa de tu vehículo para identificarlo.');
-      return;
-    }
-    if (!vehicleModel.trim()) {
-      setFormError('Ingresa la marca o modelo del vehículo.');
-      return;
-    }
-    setFormError('');
-
-    if (appliedCoupon) {
-      incrementCouponUse(appliedCoupon.code);
-    }
-
-    const created = createBooking({
-      serviceId: selectedService.id,
-      serviceName: selectedService.name,
+    const res = createBooking({
+      clientId: isStaff ? staffClient?.id ?? null : null,
+      ownerName,
+      serviceId,
+      addonIds,
       vehicleType,
-      plate: plate.trim().toUpperCase(),
-      vehicleModel: vehicleModel.trim(),
-      vehicleColor: vehicleColor.trim() || 'No especificado',
+      plate,
+      vehicleModel,
+      vehicleColor,
       date,
       timeSlot,
-      addonIds,
-      totalBrl: pricing.brl,
-      totalUsd: pricing.usd,
-      totalVes: pricing.ves,
-      ratesSnapshot: {
-        vesRateUsed: getActiveVesRate(rates),
-        usdtToBrlUsed: getActiveUsdtBrlRate(rates),
-        divisor: rates.divisor,
-        venMode: rates.venMode,
-      },
       paymentMethod,
-      notes: [
-        notes.trim(),
-        appliedCoupon ? `Cupón: ${appliedCoupon.code}` : '',
-        isCustomerBirthdayToday && applyBirthdayDiscount
-          ? `Descuento Cumpleaños ${birthdayPromo.discountPercent}%`
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || undefined,
+      couponCode,
+      useFreeWash: useFreeWash && quote.freeWashEligible,
+      notes,
     });
-
-    setJustBookedId(created.id);
-    setAddonIds([]);
-    setNotes('');
-    setAppliedCouponCode(null);
-    setCouponInput('');
-    setCouponMsg(null);
-    setView('lista');
+    if (!report(res)) return;
+    if (res.ok) {
+      setAddonIds([]);
+      setNotes('');
+      setCouponCode(null);
+      setCouponInput('');
+      setCouponMsg(null);
+      setUseFreeWash(false);
+      setSlotChoice(null);
+      onCreated(res.booking);
+    }
   };
+
+  if (services.length === 0) {
+    return <EmptyState title="Todavía no hay servicios cargados" hint="El administrador debe cargar el menú de servicios." />;
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      {isStaff && (
+        <section className="space-y-2">
+          <h2 className={STEP_TITLE}>Cliente</h2>
+          <ClientPicker clients={data.clients} selected={staffClient} onSelect={pickClient} ownerName={ownerName} onOwnerName={setOwnerName} />
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <h2 className={STEP_TITLE}>1. Tipo de vehículo</h2>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tipo de vehículo">
+          {VEHICLE_TYPES.map((vt) => {
+            const active = vt.id === vehicleType;
+            return (
+              <button
+                type="button"
+                key={vt.id}
+                role="radio"
+                aria-checked={active}
+                onClick={() => setVehicleType(vt.id)}
+                className={`rounded-xl border p-2.5 text-left transition-all ${
+                  active ? 'bg-red-600/15 border-red-500 text-white' : 'bg-[#121216] border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                }`}
+              >
+                <div className="text-[12.5px] font-bold leading-tight">{vt.label}</div>
+                <div className={`text-[10.5px] mt-0.5 ${active ? 'text-red-300' : 'text-zinc-500'}`}>×{vt.multiplier.toFixed(2)}</div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className={STEP_TITLE}>
+          <label htmlFor="bk-service">2. Servicio principal</label>
+        </h2>
+        <select
+          id="bk-service"
+          value={serviceId}
+          onChange={(e) => {
+            setServiceId(e.target.value);
+            setUseFreeWash(false);
+          }}
+          className={SELECT}
+        >
+          {services.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} — {formatBrl(s.priceBrl * multiplier)} ({s.durationMin} min)
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className={STEP_TITLE}>3. Extras opcionales</h2>
+        <div className="grid grid-cols-2 gap-2">
+          {ADDONS_CATALOG.map((addon) => {
+            const selected = addonIds.includes(addon.id);
+            return (
+              <button
+                type="button"
+                key={addon.id}
+                role="checkbox"
+                aria-checked={selected}
+                onClick={() => setAddonIds((prev) => (prev.includes(addon.id) ? prev.filter((x) => x !== addon.id) : [...prev, addon.id]))}
+                className={`rounded-xl border p-2.5 text-left transition-all flex items-start justify-between gap-1.5 ${
+                  selected ? 'bg-red-600/15 border-red-500 text-white' : 'bg-[#121216] border-zinc-800 text-zinc-300'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[12px] font-bold leading-tight">{addon.name}</div>
+                  <div className="text-[11px] text-red-400 font-semibold mt-0.5">+{formatBrl(addon.priceBrl)}</div>
+                </div>
+                <span
+                  className={`h-4 w-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                    selected ? 'bg-red-600 border-red-500 text-white' : 'border-zinc-700'
+                  }`}
+                >
+                  {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className={STEP_TITLE}>
+          <label htmlFor="bk-date">4. Fecha y horario</label>
+        </h2>
+        <input
+          id="bk-date"
+          type="date"
+          value={date}
+          min={today}
+          max={addDaysLocal(today, 60)}
+          onChange={(e) => setDate(e.target.value || today)}
+          className={INPUT}
+        />
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Horario">
+          {TIME_SLOTS.map((slot) => {
+            const state = slotState(data.bookings, date, slot, today, nowMinutes);
+            const active = slot === timeSlot;
+            const disabled = state !== 'free';
+            return (
+              <button
+                type="button"
+                key={slot}
+                role="radio"
+                aria-checked={active}
+                disabled={disabled}
+                onClick={() => setSlotChoice(slot)}
+                className={`py-2 rounded-lg text-[12px] font-bold border transition-all ${
+                  active
+                    ? 'bg-red-600 border-red-500 text-white'
+                    : disabled
+                      ? 'bg-zinc-950 border-zinc-900 text-zinc-600 line-through'
+                      : 'bg-[#121216] border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                }`}
+                aria-label={`${slot}${state === 'full' ? ', lleno' : state === 'past' ? ', ya pasó' : ''}`}
+              >
+                {slot}
+                {state === 'full' && <span className="block text-[10.5px] font-semibold no-underline">Lleno</span>}
+              </button>
+            );
+          })}
+        </div>
+        {!timeSlot && <p className="text-[12px] text-amber-300">No quedan horarios libres ese día. Elige otra fecha.</p>}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className={STEP_TITLE}>5. Vehículo</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="bk-plate" className="sr-only">Placa</label>
+            <input
+              id="bk-plate"
+              value={plate}
+              onChange={(e) => setPlate(e.target.value.toUpperCase())}
+              placeholder="Placa (ej. AB123CD)"
+              className={`${INPUT} uppercase`}
+              list="bk-plates"
+            />
+            {client && client.savedPlates.length > 0 && (
+              <datalist id="bk-plates">
+                {client.savedPlates.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+            )}
+          </div>
+          <div>
+            <label htmlFor="bk-color" className="sr-only">Color</label>
+            <input id="bk-color" value={vehicleColor} onChange={(e) => setVehicleColor(e.target.value)} placeholder="Color (opcional)" className={INPUT} />
+          </div>
+        </div>
+        <label htmlFor="bk-model" className="sr-only">Marca y modelo</label>
+        <input id="bk-model" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Marca y modelo (ej. Toyota Corolla)" className={INPUT} />
+        <label htmlFor="bk-notes" className="sr-only">Observaciones</label>
+        <textarea
+          id="bk-notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Observaciones (opcional): barro en alfombras, silla de bebé…"
+          className={`${INPUT} resize-none`}
+        />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className={`${STEP_TITLE} flex items-center gap-1.5`}>
+          <Tag className="w-3.5 h-3.5 text-red-400" />
+          <label htmlFor="bk-coupon">Cupón (opcional)</label>
+        </h2>
+        {couponCode && !quote.couponError ? (
+          <div className="rounded-xl bg-emerald-950/35 border border-emerald-500/35 px-3 py-2 flex items-center justify-between text-[12px] text-emerald-200">
+            <span>
+              Cupón <strong>{couponCode}</strong> aplicado
+            </span>
+            <button type="button" onClick={() => setCouponCode(null)} aria-label="Quitar cupón" className="text-emerald-300">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input
+              id="bk-coupon"
+              value={couponInput}
+              onChange={(e) => setCouponInput(normalizeCode(e.target.value))}
+              placeholder="Ej. EXTREME10"
+              className={`${INPUT} uppercase flex-1`}
+            />
+            <button type="button" onClick={applyCoupon} className={`${BTN_SECONDARY} px-3.5 text-[12px]`}>
+              Aplicar
+            </button>
+          </div>
+        )}
+        {(quote.couponError || (couponMsg && !couponCode)) && (
+          <p className="text-[12px] text-red-400" role="alert">
+            {quote.couponError ?? couponMsg}
+          </p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} label="6. ¿Cómo piensas pagar?" />
+        <p className="text-[11.5px] text-zinc-500">El pago se hace en el local; tu sello se suma cuando caja lo confirma.</p>
+      </section>
+
+      <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-red-500/35 p-3.5 space-y-2.5">
+        {quote.freeWashEligible && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={useFreeWash}
+            onClick={() => setUseFreeWash((v) => !v)}
+            className={`w-full rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left transition-all ${
+              useFreeWash ? 'bg-amber-400/15 border-amber-400/60 text-amber-100' : 'bg-zinc-900/70 border-zinc-700 text-zinc-300'
+            }`}
+          >
+            <span className="flex items-center gap-2 text-[12px] font-bold">
+              <Gift className="w-4 h-4 text-amber-300 shrink-0" />
+              Usar 1 lavado gratis ({client?.freeWashesAvailable} disponible{client?.freeWashesAvailable === 1 ? '' : 's'})
+            </span>
+            <span className="text-[11.5px] font-bold">{useFreeWash && pricing ? `-${formatBrl(pricing.freeWashDiscountBrl)}` : 'Usar'}</span>
+          </button>
+        )}
+        {pricing && pricing.birthdayDiscountBrl > 0 && (
+          <div className="flex items-center justify-between text-[12px] bg-pink-950/40 border border-pink-500/45 rounded-xl px-3 py-1.5 text-pink-100">
+            <span className="flex items-center gap-1.5">
+              <Cake className="w-4 h-4 text-pink-300" /> Cumpleaños -{pricing.birthdayPercent}%
+            </span>
+            <span className="font-bold">-{formatBrl(pricing.birthdayDiscountBrl)}</span>
+          </div>
+        )}
+        {pricing && pricing.couponDiscountBrl > 0 && pricing.coupon && (
+          <div className="flex items-center justify-between text-[12px] bg-emerald-950/35 border border-emerald-500/35 rounded-xl px-3 py-1.5 text-emerald-200">
+            <span>
+              Cupón <strong>{pricing.coupon.code}</strong>
+            </span>
+            <span className="font-bold">-{formatBrl(pricing.couponDiscountBrl)}</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between text-[12px] text-zinc-400">
+          <span className="inline-flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-red-400" />
+            Tiempo estimado: {quote.estimatedMin} min
+          </span>
+          <span>{timeSlot ? `${date === today ? 'Hoy' : formatDateShort(date)} ${timeSlot}` : 'Sin horario'}</span>
+        </div>
+        {totals && (
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { label: 'Reais', value: formatBrl(totals.brl), cls: 'text-white' },
+              { label: 'Dólares', value: formatUsd(totals.usd), cls: 'text-emerald-400' },
+              { label: 'Bolívares', value: formatVes(totals.ves), cls: 'text-red-400' },
+            ].map((t) => (
+              <div key={t.label} className="rounded-xl bg-black/50 border border-zinc-800 p-2 text-center">
+                <div className="text-[10.5px] text-zinc-500">{t.label}</div>
+                <div className={`font-display font-bold text-[14px] mt-0.5 ${t.cls}`}>{t.value}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        <FlashMessage flash={flash} />
+        <button
+          type="submit"
+          disabled={!timeSlot}
+          className={`${BTN_PRIMARY} w-full py-3 font-display text-[14px] tracking-wide uppercase flex items-center justify-center gap-2`}
+        >
+          <CalendarClock className="w-4 h-4" />
+          Confirmar reserva
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const EditVehicleModal: React.FC<{ booking: Booking; onClose: () => void }> = ({ booking, onClose }) => {
+  const { updateBookingVehicle } = useApp();
+  const [plate, setPlate] = useState(booking.plate);
+  const [model, setModel] = useState(booking.vehicleModel);
+  const [type, setType] = useState<VehicleTypeId>(booking.vehicleType);
+  const { flash, report } = useFlash();
+  const locked = !!booking.payment;
+
+  return (
+    <Modal open onClose={onClose} title="Editar vehículo" subtitle={`#${booking.id}`} icon={<Pencil className="w-4 h-4 text-red-400" />}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (report(updateBookingVehicle(booking.id, { plate, vehicleModel: model, vehicleType: type }))) onClose();
+        }}
+      >
+        <div>
+          <label htmlFor="ev-plate" className={LABEL}>Placa</label>
+          <input id="ev-plate" value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} className={`${INPUT} uppercase`} />
+        </div>
+        <div>
+          <label htmlFor="ev-model" className={LABEL}>Marca y modelo</label>
+          <input id="ev-model" value={model} onChange={(e) => setModel(e.target.value)} className={INPUT} />
+        </div>
+        <div>
+          <label htmlFor="ev-type" className={LABEL}>Tipo de vehículo</label>
+          <select id="ev-type" value={type} disabled={locked} onChange={(e) => setType(e.target.value as VehicleTypeId)} className={SELECT}>
+            {VEHICLE_TYPES.map((vt) => (
+              <option key={vt.id} value={vt.id}>
+                {vt.label} (×{vt.multiplier})
+              </option>
+            ))}
+          </select>
+          <p className="text-[11.5px] text-zinc-500 mt-1">
+            {locked ? 'El pago ya fue confirmado: el tipo no se puede cambiar.' : 'Si cambias el tipo, el total se recalcula.'}
+          </p>
+        </div>
+        <FlashMessage flash={flash} />
+        <button type="submit" className={`${BTN_PRIMARY} w-full py-2.5 text-[13px]`}>
+          Guardar (queda en bitácora)
+        </button>
+      </form>
+    </Modal>
+  );
+};
+
+const BookingCard: React.FC<{ booking: Booking; onEdit: (b: Booking) => void }> = ({ booking: bk, onEdit }) => {
+  const { isStaff, can, today, cancelBooking, setReceiptBookingId, setPaymentBookingId, navigate } = useApp();
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const { flash, report } = useFlash();
+  const isDone = bk.stage === 'entregado';
+  const isReady = bk.stage === 'listo';
+  const canCancel = !bk.payment && !isDone && (isStaff ? can('canManageQueue') : bk.stage === 'en_espera');
+
+  return (
+    <article className={`rounded-2xl border p-3.5 space-y-2.5 ${isReady ? 'bg-emerald-950/20 border-emerald-500/45' : 'bg-[#121216] border-zinc-800'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-red-400">
+            #{bk.id} · {bk.date === today ? 'Hoy' : formatDateShort(bk.date)} · {bk.isWalkIn ? `llegada ${bk.timeSlot}` : bk.timeSlot}
+          </div>
+          <h3 className="font-display font-bold text-[15px] text-white mt-0.5">{bk.serviceName}</h3>
+          <p className="text-[12px] text-zinc-400">
+            {isStaff && <span className="text-zinc-200 font-semibold">{bk.ownerName} · </span>}
+            {bk.vehicleModel}
+            {bk.vehicleColor ? ` (${bk.vehicleColor})` : ''} · <strong className="text-zinc-200 font-mono">{bk.plate}</strong>
+          </p>
+        </div>
+        <span
+          className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold shrink-0 ${
+            isReady
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+              : isDone
+                ? 'bg-zinc-800 text-zinc-400'
+                : 'bg-red-600/20 text-red-300 border border-red-500/35'
+          }`}
+        >
+          {STAGE_LABELS[bk.stage].short}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px] bg-black/35 rounded-xl px-2.5 py-2 border border-zinc-800/80">
+        <span className="font-bold text-white">{formatBrl(bk.totalBrl)}</span>
+        <span className="text-emerald-400 font-semibold">{formatUsd(bk.totalUsd)}</span>
+        <span className="text-red-400 font-semibold">{formatVes(bk.totalVes)}</span>
+        <PaymentBadge paid={!!bk.payment} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          onClick={() => setReceiptBookingId(bk.id)}
+          className="text-[11.5px] font-bold text-zinc-300 hover:text-white flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800"
+        >
+          <FileText className="w-3.5 h-3.5 text-red-400" />
+          Comprobante
+        </button>
+        {can('canConfirmPayments') && !bk.payment && (
+          <button
+            onClick={() => setPaymentBookingId(bk.id)}
+            className="text-[11.5px] font-bold text-white flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500"
+          >
+            <BadgeCheck className="w-3.5 h-3.5" />
+            Confirmar pago
+          </button>
+        )}
+        {isStaff && can('canManageQueue') && !isDone && bk.date <= today && (
+          <button onClick={() => navigate('cola')} className="text-[11.5px] font-bold text-zinc-300 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800">
+            Gestionar en cola
+          </button>
+        )}
+        <span className="flex-1" />
+        {isStaff && can('canManageQueue') && !isDone && (
+          <button
+            onClick={() => onEdit(bk)}
+            aria-label="Editar vehículo o placa"
+            className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        )}
+        {canCancel &&
+          (confirmCancel ? (
+            <span className="flex items-center gap-1">
+              <button
+                onClick={() => report(cancelBooking(bk.id))}
+                className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-[11.5px] font-bold"
+              >
+                Sí, cancelar
+              </button>
+              <button onClick={() => setConfirmCancel(false)} className="px-2.5 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 text-[11.5px] font-bold">
+                No
+              </button>
+            </span>
+          ) : (
+            <button
+              onClick={() => setConfirmCancel(true)}
+              aria-label="Cancelar reserva"
+              className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 hover:text-red-400"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          ))}
+      </div>
+      <FlashMessage flash={flash} />
+    </article>
+  );
+};
+
+export const BookingScreen: React.FC = () => {
+  const { data, session, isStaff, me, setLoginOpen, preselectedServiceId } = useApp();
+  const [view, setView] = useState<'nueva' | 'lista'>(preselectedServiceId ? 'nueva' : isStaff ? 'lista' : 'nueva');
+  const [justBooked, setJustBooked] = useState<Booking | null>(null);
+  const [editing, setEditing] = useState<Booking | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const visible = useMemo(() => bookingsForViewer(data.bookings, session), [data.bookings, session]);
+  const active = useMemo(
+    () =>
+      visible
+        .filter((b) => b.stage !== 'entregado')
+        .sort((a, b) => (a.date + a.timeSlot).localeCompare(b.date + b.timeSlot)),
+    [visible]
+  );
+  const history = useMemo(
+    () =>
+      visible
+        .filter((b) => b.stage === 'entregado')
+        .sort((a, b) => (b.deliveredAt ?? b.createdAt).localeCompare(a.deliveredAt ?? a.createdAt))
+        .slice(0, 30),
+    [visible]
+  );
+
+  if (!isStaff && !me) {
+    return (
+      <div className="px-3.5 py-6">
+        <EmptyState
+          icon={<UserRound className="w-8 h-8" />}
+          title="Entra para reservar"
+          hint="Con tu teléfono creamos tu tarjeta de miembro y ves tus reservas."
+          action={
+            <button onClick={() => setLoginOpen(true)} className={`${BTN_PRIMARY} px-4 py-2 text-[13px]`}>
+              Entrar
+            </button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="px-3.5 py-3.5 space-y-3.5">
-      {/* Selector Nueva / Mis Reservas */}
-      <div className="grid grid-cols-2 gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-xl p-1">
+      <div className="grid grid-cols-2 gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-xl p-1" role="tablist">
         <button
+          role="tab"
+          aria-selected={view === 'nueva'}
           onClick={() => setView('nueva')}
-          className={`py-2 rounded-lg text-[12px] font-bold transition-all ${
-            view === 'nueva' ? 'bg-red-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+          className={`py-2 rounded-lg text-[12.5px] font-bold transition-all ${view === 'nueva' ? 'bg-red-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'}`}
         >
-          Nueva Reserva
+          Nueva reserva
         </button>
         <button
+          role="tab"
+          aria-selected={view === 'lista'}
           onClick={() => setView('lista')}
-          className={`py-2 rounded-lg text-[12px] font-bold transition-all flex items-center justify-center gap-1.5 ${
+          className={`py-2 rounded-lg text-[12.5px] font-bold transition-all flex items-center justify-center gap-1.5 ${
             view === 'lista' ? 'bg-red-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          Mis Reservas
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[9.5px] ${
-              view === 'lista' ? 'bg-black/30 text-white' : 'bg-zinc-800 text-zinc-300'
-            }`}
-          >
-            {bookings.length}
+          {isStaff ? 'Reservas' : 'Mis reservas'}
+          <span className={`px-1.5 rounded-full text-[10.5px] ${view === 'lista' ? 'bg-black/30 text-white' : 'bg-zinc-800 text-zinc-300'}`}>
+            {active.length}
           </span>
         </button>
       </div>
 
       {view === 'nueva' ? (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 1. Tipo de vehículo */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              1. Tipo de vehículo
-            </h2>
-            <div className="grid grid-cols-3 gap-2">
-              {VEHICLE_TYPES.map((vt) => {
-                const active = vt.id === vehicleType;
-                return (
-                  <button
-                    type="button"
-                    key={vt.id}
-                    onClick={() => setVehicleType(vt.id)}
-                    className={`rounded-xl border p-2.5 text-left transition-all ${
-                      active
-                        ? 'bg-red-600/15 border-red-500 text-white'
-                        : 'bg-[#121216] border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                    }`}
-                  >
-                    <div className="text-[12px] font-bold leading-tight">{vt.label}</div>
-                    <div className={`text-[9.5px] mt-0.5 ${active ? 'text-red-300' : 'text-zinc-500'}`}>
-                      ×{vt.multiplier.toFixed(2)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Servicio */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              2. Servicio principal
-            </h2>
-            <select
-              value={serviceId}
-              onChange={(e) => setServiceId(e.target.value)}
-              className="w-full rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2.5 text-[12.5px] font-semibold text-white focus:outline-none focus:border-red-500"
-            >
-              {services.length === 0 ? (
-                <option value="">Sin servicios (activa Modo Demo en Admin)</option>
-              ) : (
-                services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — {formatBrl(s.priceBrl * selectedVehicle.multiplier)} ({s.durationMin} min)
-                  </option>
-                ))
-              )}
-            </select>
-          </section>
-
-          {/* 3. Adicionales */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              3. Extras opcionales
-            </h2>
-            <div className="grid grid-cols-2 gap-2">
-              {ADDONS_CATALOG.map((addon) => {
-                const selected = addonIds.includes(addon.id);
-                return (
-                  <button
-                    type="button"
-                    key={addon.id}
-                    onClick={() => toggleAddon(addon.id)}
-                    className={`rounded-xl border p-2.5 text-left transition-all flex items-start justify-between gap-1.5 ${
-                      selected
-                        ? 'bg-red-600/15 border-red-500 text-white'
-                        : 'bg-[#121216] border-zinc-800 text-zinc-300'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-bold leading-tight truncate">{addon.name}</div>
-                      <div className="text-[10px] text-red-400 font-semibold mt-0.5">
-                        +{formatBrl(addon.priceBrl)}
-                      </div>
-                    </div>
-                    <span
-                      className={`h-4 w-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
-                        selected ? 'bg-red-600 border-red-500 text-white' : 'border-zinc-700'
-                      }`}
-                    >
-                      {selected && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 4. Fecha y hora */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              4. Fecha y horario
-            </h2>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12.5px] text-white focus:outline-none focus:border-red-500"
-            />
-            <div className="grid grid-cols-4 gap-1.5">
-              {TIME_SLOTS.map((slot) => {
-                const active = slot === timeSlot;
-                return (
-                  <button
-                    type="button"
-                    key={slot}
-                    onClick={() => setTimeSlot(slot)}
-                    className={`py-2 rounded-lg text-[11px] font-bold border transition-all ${
-                      active
-                        ? 'bg-red-600 border-red-500 text-white'
-                        : 'bg-[#121216] border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 5. Datos del vehículo */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              5. Tu vehículo
-            </h2>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={plate}
-                onChange={(e) => setPlate(e.target.value.toUpperCase())}
-                placeholder="Placa (ej. AB123CD)"
-                className="rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12.5px] uppercase text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500"
-              />
-              <input
-                type="text"
-                value={vehicleColor}
-                onChange={(e) => setVehicleColor(e.target.value)}
-                placeholder="Color"
-                className="rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12.5px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500"
-              />
-            </div>
-            <input
-              type="text"
-              value={vehicleModel}
-              onChange={(e) => setVehicleModel(e.target.value)}
-              placeholder="Marca y modelo (ej. Toyota Corolla)"
-              className="w-full rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12.5px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500"
-            />
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Observaciones (opcional): ej. barro en alfombras, silla de bebé..."
-              className="w-full rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500 resize-none"
-            />
-          </section>
-
-          {/* 6. Cupón promocional */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-red-400" />
-              Cupón promocional (opcional)
-            </h2>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder="Ej. EXTREME10"
-                className="flex-1 rounded-xl bg-[#121216] border border-zinc-800 px-3 py-2 text-[12px] uppercase text-white placeholder:text-zinc-500 focus:outline-none focus:border-red-500"
-              />
-              <button
-                type="button"
-                onClick={handleApplyCoupon}
-                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-[11.5px] font-bold shrink-0"
-              >
-                Aplicar
-              </button>
-            </div>
-            {couponMsg && (
-              <p className={`text-[10.5px] font-medium ${couponMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>
-                {couponMsg.text}
-              </p>
-            )}
-          </section>
-
-          {/* 7. Forma de pago */}
-          <section className="space-y-2">
-            <h2 className="text-[11.5px] font-bold uppercase tracking-wider text-zinc-300">
-              6. Método de pago
-            </h2>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PAYMENT_METHODS.map((pm) => {
-                const active = pm.id === paymentMethod;
-                return (
-                  <button
-                    type="button"
-                    key={pm.id}
-                    onClick={() => setPaymentMethod(pm.id)}
-                    className={`rounded-xl border px-2.5 py-2 text-left transition-all ${
-                      active
-                        ? 'bg-red-600/15 border-red-500 text-white'
-                        : 'bg-[#121216] border-zinc-800 text-zinc-300'
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold">{pm.label}</div>
-                    <div className="text-[9.5px] text-zinc-500 truncate">{pm.hint}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Resumen de totales en las 3 monedas */}
-          <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-red-500/35 p-3.5 space-y-2.5">
-            {isCustomerBirthdayToday && (
-              <button
-                type="button"
-                onClick={() => setApplyBirthdayDiscount((v) => !v)}
-                className={`w-full rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left transition-all ${
-                  applyBirthdayDiscount
-                    ? 'bg-pink-950/40 border-pink-500/50 text-pink-100'
-                    : 'bg-zinc-900/70 border-zinc-700 text-zinc-300'
-                }`}
-              >
-                <span className="flex items-center gap-2 text-[11px] font-bold">
-                  <Cake className="w-4 h-4 text-pink-300 shrink-0" />
-                  Descuento Cumpleaños (-{birthdayPromo.discountPercent}%)
-                </span>
-                <span className="text-[10.5px] font-bold">
-                  {applyBirthdayDiscount ? `-${formatBrl(pricing.discountBrl)}` : 'Aplicar'}
-                </span>
-              </button>
-            )}
-            {appliedCoupon && pricing.couponDiscountBrl > 0 && (
-              <div className="flex items-center justify-between text-[11px] bg-emerald-950/35 border border-emerald-500/35 rounded-xl px-3 py-1.5 text-emerald-200">
-                <span>Cupón <strong>{appliedCoupon.code}</strong></span>
-                <span className="font-bold">-{formatBrl(pricing.couponDiscountBrl)}</span>
-              </div>
-            )}
-            <div className="flex items-center justify-between text-[11px] text-zinc-400">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-red-400" />
-                Tiempo estimado: {pricing.duration} min
-              </span>
-              <span>Total estimado</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-black/50 border border-zinc-800 p-2 text-center">
-                <div className="text-[9.5px] text-zinc-500">Reais</div>
-                <div className="font-display font-bold text-[13.5px] text-white mt-0.5">
-                  {formatBrl(pricing.brl)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-black/50 border border-zinc-800 p-2 text-center">
-                <div className="text-[9.5px] text-zinc-500">Dólares</div>
-                <div className="font-display font-bold text-[13.5px] text-emerald-400 mt-0.5">
-                  {formatUsd(pricing.usd)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-black/50 border border-zinc-800 p-2 text-center">
-                <div className="text-[9.5px] text-zinc-500">Bolívares</div>
-                <div className="font-display font-bold text-[13.5px] text-red-400 mt-0.5">
-                  {formatVes(pricing.ves)}
-                </div>
-              </div>
-            </div>
-
-            {formError && (
-              <p className="text-[11px] text-red-400 font-medium">{formError}</p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.99] transition-all text-white font-display font-bold text-[14px] tracking-wide uppercase flex items-center justify-center gap-2 shadow-lg shadow-red-900/40"
-            >
-              <CalendarClock className="w-4 h-4" />
-              Confirmar Reserva
-            </button>
-          </div>
-        </form>
+        <BookingForm
+          onCreated={(b) => {
+            setJustBooked(b);
+            setView('lista');
+          }}
+        />
       ) : (
         <div className="space-y-3">
-          {justBookedId && (
-            <div className="rounded-2xl bg-emerald-950/40 border border-emerald-500/40 p-3 text-[11.5px] text-emerald-200 flex items-center gap-2">
+          {justBooked && (
+            <div role="status" className="rounded-2xl bg-emerald-950/40 border border-emerald-500/40 p-3 text-[12px] text-emerald-200 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              Reserva <strong>#{justBookedId}</strong> creada. Te avisaremos por Push cuando esté listo.
+              <span>
+                Reserva <strong>#{justBooked.id}</strong> creada para el {formatDateShort(justBooked.date)} a las {justBooked.timeSlot}.
+              </span>
             </div>
           )}
-
-          {bookings.length === 0 ? (
-            <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-6 text-center space-y-2">
-              <p className="text-[13px] font-bold text-white">No tienes reservas aún</p>
-              <p className="text-[11px] text-zinc-400">Agenda tu próximo lavado en segundos.</p>
-              <button
-                onClick={() => setView('nueva')}
-                className="mt-2 px-4 py-2 rounded-xl bg-red-600 text-white text-[12px] font-bold"
-              >
-                Reservar ahora
-              </button>
-            </div>
+          {active.length === 0 ? (
+            <EmptyState
+              title={isStaff ? 'No hay reservas activas' : 'No tienes reservas activas'}
+              hint="Agenda un lavado en segundos."
+              action={
+                <button onClick={() => setView('nueva')} className={`${BTN_PRIMARY} px-4 py-2 text-[13px]`}>
+                  Reservar ahora
+                </button>
+              }
+            />
           ) : (
-            bookings.map((bk) => {
-              const idx = STAGE_ORDER.indexOf(bk.stage);
-              const isDone = bk.stage === 'entregado';
-              const isReady = bk.stage === 'listo';
+            active.map((bk) => <BookingCard key={bk.id} booking={bk} onEdit={setEditing} />)
+          )}
 
-              return (
-                <article
-                  key={bk.id}
-                  className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                    isReady
-                      ? 'bg-emerald-950/20 border-emerald-500/45'
-                      : 'bg-[#121216] border-zinc-800'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-red-400">
-                        #{bk.id} · {bk.date} · {bk.timeSlot}
-                      </div>
-                      <h3 className="font-display font-bold text-[15px] text-white mt-0.5">
-                        {bk.serviceName}
-                      </h3>
-                      <p className="text-[11px] text-zinc-400">
-                        {bk.vehicleModel} ({bk.vehicleColor}) · Placa <strong className="text-zinc-200">{bk.plate}</strong>
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${
-                        isReady
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : isDone
-                          ? 'bg-zinc-800 text-zinc-400'
-                          : 'bg-red-600/20 text-red-300 border border-red-500/35'
-                      }`}
-                    >
-                      {STAGE_LABELS[bk.stage].short}
-                    </span>
-                  </div>
-
-                  {/* Totales guardados con snapshot de tasa */}
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px] bg-black/35 rounded-xl px-2.5 py-2 border border-zinc-800/80">
-                    <span className="font-bold text-white">{formatBrl(bk.totalBrl)}</span>
-                    <span className="text-emerald-400 font-semibold">{formatUsd(bk.totalUsd)}</span>
-                    <span className="text-red-400 font-semibold">{formatVes(bk.totalVes)}</span>
-                  </div>
-
-                  <div className="flex items-center justify-end">
-                    <button
-                      onClick={() => setReceiptBookingId(bk.id)}
-                      className="text-[10.5px] font-bold text-zinc-300 hover:text-white flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-800"
-                    >
-                      <FileText className="w-3 h-3 text-red-400" />
-                      Recibo digital / WhatsApp
-                    </button>
-                  </div>
-
-                  {!isDone && (
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      {!isReady ? (
-                        <button
-                          onClick={() => setBookingStage(bk.id, 'listo')}
-                          className="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold flex items-center justify-center gap-1"
-                        >
-                          <Bell className="w-3.5 h-3.5" />
-                          Notificar ¡Listo!
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => advanceBookingStage(bk.id)}
-                          className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center gap-1"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Entregar + Sumar Sello
-                        </button>
-                      )}
-                      {idx < STAGE_ORDER.length - 2 && (
-                        <button
-                          onClick={() => advanceBookingStage(bk.id)}
-                          className="px-2.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-semibold flex items-center gap-0.5"
-                        >
-                          Avanzar
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {canEditVehicle && (
-                        <button
-                          onClick={() => {
-                            setEditingBkId(bk.id);
-                            setEditBkPlate(bk.plate);
-                            setEditBkModel(bk.vehicleModel);
-                            setEditBkType(bk.vehicleType);
-                          }}
-                          aria-label="Editar vehículo o placa"
-                          className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => cancelBooking(bk.id)}
-                        aria-label="Cancelar reserva"
-                        className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 hover:text-red-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </article>
-              );
-            })
+          {history.length > 0 && (
+            <div className="pt-1">
+              <button onClick={() => setShowHistory((v) => !v)} className="text-[12px] font-bold text-zinc-400 hover:text-zinc-200" aria-expanded={showHistory}>
+                {showHistory ? 'Ocultar historial' : `Ver historial (${history.length})`}
+              </button>
+              {showHistory && (
+                <div className="space-y-3 mt-2">
+                  {history.map((bk) => (
+                    <BookingCard key={bk.id} booking={bk} onEdit={setEditing} />
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      {/* Modal para editar placa / tipo de vehículo de una reserva (queda en Bitácora) */}
-      {editingBkId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateBookingVehicle(editingBkId, {
-                plate: editBkPlate,
-                vehicleModel: editBkModel,
-                vehicleType: editBkType,
-              });
-              setEditingBkId(null);
-            }}
-            className="w-full max-w-[360px] rounded-2xl bg-[#131318] border border-zinc-800 p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-[15px] text-white">
-                Editar Vehículo #{editingBkId}
-              </h3>
-              <button type="button" onClick={() => setEditingBkId(null)} className="text-zinc-400">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <input
-              value={editBkPlate}
-              onChange={(e) => setEditBkPlate(e.target.value.toUpperCase())}
-              className="w-full rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12.5px] uppercase text-white"
-              placeholder="Placa"
-            />
-            <input
-              value={editBkModel}
-              onChange={(e) => setEditBkModel(e.target.value)}
-              className="w-full rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12.5px] text-white"
-              placeholder="Modelo"
-            />
-            <select
-              value={editBkType}
-              onChange={(e) => setEditBkType(e.target.value as VehicleTypeId)}
-              className="w-full rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12.5px] text-white"
-            >
-              {VEHICLE_TYPES.map((vt) => (
-                <option key={vt.id} value={vt.id}>
-                  {vt.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-red-600 text-white text-[12px] font-bold"
-            >
-              Guardar en bitácora
-            </button>
-          </form>
-        </div>
-      )}
+      {editing && <EditVehicleModal booking={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 };

@@ -15,6 +15,12 @@ export interface RolePermission {
   canEditServices: boolean;
   canViewAuditLog: boolean;
   canManageCoupons: boolean;
+  /** Confirmar el pago de un servicio (único momento en que se acredita un sello). */
+  canConfirmPayments: boolean;
+  canManageCash: boolean;
+  canUseScanner: boolean;
+  canRunAlerts: boolean;
+  canDispatchStore: boolean;
 }
 
 export interface RoleNavItem {
@@ -75,6 +81,11 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canEditServices: false,
       canViewAuditLog: false,
       canManageCoupons: false,
+      canConfirmPayments: false,
+      canManageCash: false,
+      canUseScanner: false,
+      canRunAlerts: false,
+      canDispatchStore: false,
     },
   },
 
@@ -115,6 +126,11 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canEditServices: false,
       canViewAuditLog: false,
       canManageCoupons: false,
+      canConfirmPayments: false,
+      canManageCash: false,
+      canUseScanner: true,
+      canRunAlerts: false,
+      canDispatchStore: true,
     },
   },
 
@@ -159,6 +175,11 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canEditServices: true,
       canViewAuditLog: false,
       canManageCoupons: false,
+      canConfirmPayments: false,
+      canManageCash: true,
+      canUseScanner: true,
+      canRunAlerts: true,
+      canDispatchStore: true,
     },
   },
 
@@ -205,6 +226,11 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canEditServices: true,
       canViewAuditLog: true,
       canManageCoupons: true,
+      canConfirmPayments: true,
+      canManageCash: true,
+      canUseScanner: true,
+      canRunAlerts: true,
+      canDispatchStore: true,
     },
   },
 
@@ -252,6 +278,11 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       canEditServices: true,
       canViewAuditLog: true,
       canManageCoupons: true,
+      canConfirmPayments: false,
+      canManageCash: true,
+      canUseScanner: true,
+      canRunAlerts: true,
+      canDispatchStore: true,
     },
   },
 };
@@ -271,4 +302,18 @@ export const PERMISSION_LABELS: Array<{ key: keyof RolePermission; label: string
   { key: 'canViewAuditLog', label: 'Ver historial en bitácora' },
   { key: 'canManageRoles', label: 'Configurar roles de staff' },
   { key: 'canViewSystemTools', label: 'Consola APIs / Service Worker' },
+  { key: 'canConfirmPayments', label: 'Confirmar pago de servicio (+1 sello)' },
+  { key: 'canManageCash', label: 'Caja diaria y cierre' },
+  { key: 'canUseScanner', label: 'Escáner de cupones, placas e IDs' },
+  { key: 'canRunAlerts', label: 'Ejecutar alertas automáticas' },
+  { key: 'canDispatchStore', label: 'Cobrar y entregar pedidos de tienda' },
 ];
+
+export function isStaffRole(role: UserRole): boolean {
+  return role !== 'cliente';
+}
+
+/** Pantallas a las que el rol puede navegar (barra inferior + menú lateral). */
+export function allowedScreens(config: RoleConfig): Set<ScreenId> {
+  return new Set([...config.bottomNav, ...config.sidebarScreens].map((item) => item.id));
+}

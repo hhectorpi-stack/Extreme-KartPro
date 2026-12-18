@@ -1,9 +1,9 @@
 import React from 'react';
 import { BellRing, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/app-context';
 
 export const PushBanner: React.FC = () => {
-  const { activeBanner, dismissBanner, setActiveScreen } = useApp();
+  const { banner: activeBanner, dismissBanner, navigate } = useApp();
 
   if (!activeBanner) return null;
 
@@ -16,9 +16,17 @@ export const PushBanner: React.FC = () => {
       aria-live="polite"
     >
       <div
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            dismissBanner();
+            navigate('mensajes');
+          }
+        }}
         onClick={() => {
           dismissBanner();
-          setActiveScreen('mensajes');
+          navigate('mensajes');
         }}
         className={`cursor-pointer rounded-2xl border p-3 shadow-2xl backdrop-blur-xl flex items-start gap-2.5 ${
           isReady
@@ -35,7 +43,7 @@ export const PushBanner: React.FC = () => {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[9.5px] font-bold uppercase tracking-widest text-red-400">
+            <span className="text-[10.5px] font-bold uppercase tracking-widest text-red-400">
               Extreme Kart Pro · Ahora
             </span>
             <button
@@ -49,10 +57,10 @@ export const PushBanner: React.FC = () => {
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <p className="text-[12.5px] font-semibold text-white leading-snug mt-0.5">
+          <p className="text-[13px] font-semibold text-white leading-snug mt-0.5">
             {activeBanner.title}
           </p>
-          <p className="text-[11px] text-zinc-300 leading-snug mt-0.5 line-clamp-2">
+          <p className="text-[12px] text-zinc-300 leading-snug mt-0.5 line-clamp-2">
             {activeBanner.body}
           </p>
         </div>

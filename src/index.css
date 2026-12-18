@@ -96,3 +96,290 @@ body,
 .animate-pulse-soft {
   animation: pulseSoft 1.8s ease-in-out infinite;
 }
+
+/* ───────────────────── Tarjeta de miembro (estilo tarjeta prepago) ───────────────────── */
+
+.member-card {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 1.586;
+  width: 100%;
+  border-radius: 4.6cqw;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f4f4f5;
+  background:
+    radial-gradient(115% 85% at 0% 0%, rgba(220, 38, 38, 0.38), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(127, 16, 16, 0.55), transparent 62%),
+    linear-gradient(135deg, #18181d 0%, #0b0b0e 48%, #1b0b0d 100%);
+  box-shadow:
+    0 22px 44px -18px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(239, 68, 68, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.member-card--turbo {
+  background:
+    radial-gradient(115% 85% at 0% 0%, rgba(239, 68, 68, 0.55), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(153, 27, 27, 0.7), transparent 62%),
+    linear-gradient(135deg, #2a0d10 0%, #0d0b0c 50%, #2a0a0d 100%);
+}
+
+.member-card--pro {
+  background:
+    radial-gradient(115% 85% at 0% 0%, rgba(234, 179, 8, 0.32), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(220, 38, 38, 0.38), transparent 62%),
+    linear-gradient(135deg, #1d1a12 0%, #0a0a0a 50%, #1f1208 100%);
+  box-shadow:
+    0 22px 44px -18px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(234, 179, 8, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Trama de fibra de carbono */
+.member-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.25) 0 2px, transparent 2px 6px);
+}
+
+/* Brillo que cruza la tarjeta */
+.member-card::after {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.09) 50%, transparent 58%);
+  transform: translateX(-35%);
+  animation: card-sheen 7s ease-in-out infinite;
+}
+
+@keyframes card-sheen {
+  0%, 55% { transform: translateX(-35%); }
+  80%, 100% { transform: translateX(35%); }
+}
+
+.member-card__wordmark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 4.3cqw;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.member-card__tier {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: max(10px, 2.6cqw);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.member-card__caption {
+  font-size: max(10px, 2.15cqw);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 245, 0.55);
+}
+
+/* Letras en relieve como en una tarjeta física */
+.emboss {
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #e7e7ea;
+  text-shadow:
+    0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 1px rgba(0, 0, 0, 0.9),
+    0 0 6px rgba(0, 0, 0, 0.35);
+}
+
+.member-card__name {
+  font-size: 4.5cqw;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+}
+
+.member-card__id {
+  font-size: 3.5cqw;
+  letter-spacing: 0.2em;
+  line-height: 1.1;
+}
+
+.member-card__grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1.7cqw;
+}
+
+/* Casilla de sello */
+.stamp-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 2.2cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px dashed rgba(244, 244, 245, 0.2);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.stamp-cell__num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 3.4cqw;
+  color: rgba(244, 244, 245, 0.22);
+}
+
+.stamp-cell--free {
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  background: linear-gradient(160deg, rgba(250, 204, 21, 0.16), rgba(0, 0, 0, 0.45));
+  color: #facc15;
+}
+
+.stamp-cell__free-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: max(8.5px, 1.9cqw);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  margin-top: 0.4cqw;
+}
+
+.stamp-cell.is-stamped {
+  border-style: solid;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.stamp-cell--free.is-stamped {
+  border-color: rgba(250, 204, 21, 0.6);
+}
+
+/* Impresión del sello (solo la tinta, nunca el sello de goma) */
+.ink-stamp {
+  width: 92%;
+  height: 92%;
+  color: #f0403c;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.35));
+}
+
+.stamp-cell--free .ink-stamp {
+  color: #fbbf24;
+  filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.45));
+}
+
+/*
+ * Golpe de sello: la tinta no se ve mientras el sello "baja" (0–38 %) y aparece
+ * de golpe al tocar la tarjeta, con un rebote mínimo de la presión.
+ */
+@keyframes stamp-slam {
+  0%, 38% { opacity: 0; transform: rotate(var(--rot, 0deg)) scale(1.55); }
+  39% { opacity: 1; transform: rotate(var(--rot, 0deg)) scale(1.18); }
+  52% { transform: rotate(var(--rot, 0deg)) scale(0.9); }
+  70% { transform: rotate(var(--rot, 0deg)) scale(1.05); }
+  100% { opacity: 1; transform: rotate(var(--rot, 0deg)) scale(1); }
+}
+
+@keyframes cell-impact {
+  0%, 38% { transform: none; }
+  44% { transform: scale(0.92) translateY(0.4cqw); }
+  62% { transform: scale(1.03); }
+  100% { transform: none; }
+}
+
+@keyframes ink-burst {
+  0%, 38% { opacity: 0; transform: scale(0.35); }
+  42% { opacity: 0.7; }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+.stamp-cell.is-slamming {
+  animation: cell-impact 560ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.stamp-cell.is-slamming .ink-stamp {
+  animation: stamp-slam 560ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.stamp-burst {
+  position: absolute;
+  inset: -18%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 30%, rgba(239, 68, 68, 0.9) 0 2.5%, transparent 3%),
+    radial-gradient(circle at 82% 22%, rgba(239, 68, 68, 0.85) 0 2%, transparent 2.5%),
+    radial-gradient(circle at 88% 70%, rgba(239, 68, 68, 0.9) 0 2.5%, transparent 3%),
+    radial-gradient(circle at 25% 84%, rgba(239, 68, 68, 0.8) 0 2%, transparent 2.5%),
+    radial-gradient(circle at 52% 6%, rgba(239, 68, 68, 0.8) 0 1.6%, transparent 2%),
+    radial-gradient(circle, transparent 52%, rgba(239, 68, 68, 0.28) 60%, transparent 70%);
+  animation: ink-burst 560ms ease-out both;
+}
+
+.stamp-cell--free .stamp-burst {
+  filter: hue-rotate(40deg) saturate(1.4) brightness(1.3);
+}
+
+/* Celebración de tarjeta completa */
+@keyframes card-celebrate {
+  0% { opacity: 0; transform: scale(0.7); }
+  18% { opacity: 1; transform: scale(1.06); }
+  30% { transform: scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.member-card__celebrate {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.82));
+  backdrop-filter: blur(2px);
+  animation: card-celebrate 1800ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .member-card::after,
+  .stamp-cell.is-slamming,
+  .stamp-cell.is-slamming .ink-stamp,
+  .stamp-burst,
+  .member-card__celebrate,
+  .animate-push-in,
+  .animate-pulse-soft {
+    animation: none !important;
+  }
+}
+
+/* Impresión del comprobante: solo el contenido marcado */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

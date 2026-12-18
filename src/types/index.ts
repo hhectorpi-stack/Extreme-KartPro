@@ -1,4 +1,5 @@
 export type UserRole = 'cliente' | 'operador' | 'gerente' | 'admin' | 'developer';
+export type StaffRole = Exclude<UserRole, 'cliente'>;
 
 export type ScreenId =
   | 'inicio'
@@ -28,6 +29,10 @@ export type PaymentMethod = 'pix_brl' | 'efectivo_brl' | 'usd_efectivo' | 'usd_z
 
 export type MessageCategory = 'vehiculo_listo' | 'reserva' | 'promo' | 'premio' | 'chat' | 'cobro' | 'tienda' | 'cumpleanos';
 
+export type Tier = 'Piloto' | 'Turbo' | 'Campeón Pro';
+
+export type ServiceCategory = 'basico' | 'premium' | 'detallado' | 'especial' | 'extra';
+
 export interface VehicleType {
   id: VehicleTypeId;
   label: string;
@@ -39,7 +44,7 @@ export interface VehicleType {
 export interface ServiceItem {
   id: string;
   name: string;
-  category: 'basico' | 'premium' | 'detallado' | 'especial' | 'extra';
+  category: ServiceCategory;
   priceBrl: number;
   durationMin: number;
   description: string;
@@ -59,7 +64,7 @@ export interface AddonItem {
 export interface ExchangeRates {
   vesOficial: number; // Dólar API VEN — BCV Oficial (Bs. / USD)
   vesParalelo: number; // Dólar API VEN — Paralelo (Bs. / USD)
-  usdtToBrl: number; // API BRL/USDT (R$ por 1 USDT)
+  usdtToBrl: number; // R$ por 1 USDT
   vesSource: string;
   brlSource: string;
   vesUpdatedAt: string | null;
@@ -67,42 +72,82 @@ export interface ExchangeRates {
   fetchedAt: number;
   isLiveVes: boolean;
   isLiveBrl: boolean;
-  divisor: number; // Divisor para cálculo de Bs. desde BRL (default: 4.25)
+  divisor: number; // Divisor para cálculo de Bs. desde BRL (por defecto 4.25)
   venMode: VenRateMode;
   manualVesOverride: number | null;
   manualBrlOverride: number | null;
 }
 
+/** Tasas congeladas en el momento de reservar: el precio no cambia aunque cambie la tasa. */
+export interface RatesSnapshot {
+  vesRateUsed: number;
+  usdtToBrlUsed: number;
+  divisor: number;
+  venMode: VenRateMode;
+}
+
+export interface AppliedCoupon {
+  code: string;
+  discountType: 'percent' | 'fixed_brl';
+  value: number;
+}
+
+/** Desglose del precio de una reserva (todo en R$). */
+export interface PriceBreakdown {
+  unitPriceBrl: number; // precio base del servicio (sedán) al momento de reservar
+  multiplier: number; // multiplicador por tipo de vehículo
+  baseBrl: number; // unitPrice × multiplier
+  addonsBrl: number;
+  subtotalBrl: number;
+  freeWashDiscountBrl: number;
+  birthdayPercent: number; // 0 = no aplica
+  birthdayDiscountBrl: number;
+  coupon?: AppliedCoupon;
+  couponDiscountBrl: number;
+  totalBrl: number;
+}
+
+export interface PaymentRecord {
+  method: PaymentMethod;
+  amountBrl: number;
+  paidAt: string;
+  confirmedBy: string;
+  stampAwarded: boolean;
+}
+
 export interface Booking {
   id: string;
+  clientId: string;
   serviceId: string;
   serviceName: string;
   vehicleType: VehicleTypeId;
   plate: string;
-  ownerName?: string;
+  ownerName: string;
   vehicleModel: string;
   vehicleColor: string;
-  bay?: number; // Bahía asignada (1, 2, 3)
-  estimatedMin?: number;
-  date: string; // YYYY-MM-DD
-  timeSlot: string;
+  bay?: number;
+  estimatedMin: number;
+  date: string; // YYYY-MM-DD (hora local)
+  timeSlot: string; // HH:MM
   addonIds: string[];
+  pricing: PriceBreakdown;
   totalBrl: number;
   totalUsd: number;
   totalVes: number;
-  ratesSnapshot: {
-    vesRateUsed: number;
-    usdtToBrlUsed: number;
-    divisor: number;
-    venMode: VenRateMode;
-  };
-  paymentMethod: PaymentMethod;
+  ratesSnapshot: RatesSnapshot;
+  paymentMethod: PaymentMethod; // método preferido (el real queda en `payment`)
   stage: WashStage;
   notes?: string;
   createdAt: string;
-  notifiedReady?: boolean;
   isWalkIn?: boolean;
+  usedFreeWash?: boolean;
+  payment?: PaymentRecord;
+  reminderSent?: boolean;
+  deliveredAt?: string;
 }
+
+/** Qué recibe el cliente al canjear un premio. */
+export type RewardGrant = 'freeWash' | 'coupon' | 'pickup';
 
 export interface RewardItem {
   id: string;
@@ -110,18 +155,25 @@ export interface RewardItem {
   subtitle: string;
   pointsCost: number;
   category: 'lavado' | 'producto' | 'merch' | 'descuento';
+  grant: RewardGrant;
+  couponValueBrl?: number;
   image?: string;
   tag?: string;
 }
 
-export interface RedeemedCoupon {
+/** Premio físico canjeado con puntos, se retira en caja (uso único). */
+export interface RewardCoupon {
   id: string;
   code: string;
+  clientId: string;
   rewardId: string;
   rewardTitle: string;
   redeemedAt: string;
   used: boolean;
+  usedAt?: string;
 }
+
+export type MessageAudience = 'all' | 'staff' | 'client';
 
 export interface AppMessage {
   id: string;
@@ -130,9 +182,10 @@ export interface AppMessage {
   body: string;
   timestamp: string;
   read: boolean;
-  sender?: 'sistema' | 'staff' | 'cliente';
+  sender: 'sistema' | 'staff' | 'cliente';
+  audience: MessageAudience;
+  clientId?: string; // obligatorio cuando audience === 'client'
   bookingId?: string;
-  meta?: string;
 }
 
 export interface PushBannerPayload {
@@ -143,16 +196,27 @@ export interface PushBannerPayload {
   timestamp: string;
 }
 
-export interface CustomerProfile {
+export interface ClientRecord {
+  id: string; // ID de miembro: EKP + 4 dígitos + letra de control (ej. EKP2408K)
   name: string;
   phone: string;
-  stamps: number;
-  totalWashes: number;
-  freeWashesAvailable: number;
-  points: number;
-  tier: 'Piloto' | 'Turbo' | 'Campeón Pro';
-  savedPlates: string[];
+  plate: string;
+  vehicleType?: VehicleTypeId;
+  vehicleModel: string;
   birthday?: string; // YYYY-MM-DD
+  birthdayGreetedYear?: number;
+  birthdayDiscountUsedYear?: number;
+  stamps: number; // sellos en la tarjeta actual (0–9)
+  freeWashesAvailable: number;
+  totalWashes: number; // sellos acumulados históricos (nunca baja)
+  points: number;
+  tier: Tier;
+  savedPlates: string[];
+  balanceOwedBrl: number; // > 0 = cliente moroso
+  dueDate?: string;
+  lastVisit: string | null; // YYYY-MM-DD
+  createdAt: string;
+  notes?: string;
 }
 
 export interface BirthdayPromoConfig {
@@ -161,7 +225,16 @@ export interface BirthdayPromoConfig {
   messageTemplate: string;
 }
 
-export type AuditCategory = 'precio' | 'porcentaje' | 'cliente' | 'vehiculo' | 'tasa' | 'cumpleanos' | 'sistema';
+export type AuditCategory =
+  | 'precio'
+  | 'porcentaje'
+  | 'cliente'
+  | 'vehiculo'
+  | 'tasa'
+  | 'cumpleanos'
+  | 'sistema'
+  | 'pago'
+  | 'reserva';
 
 export interface AuditLogEntry {
   id: string;
@@ -175,24 +248,6 @@ export interface AuditLogEntry {
   newValue?: string;
 }
 
-export interface ClientRecord {
-  id: string;
-  name: string;
-  phone: string;
-  plate: string;
-  vehicleType?: VehicleTypeId;
-  vehicleModel: string;
-  birthday?: string; // YYYY-MM-DD
-  birthdayGreetedYear?: number;
-  totalWashes: number;
-  points: number;
-  tier: 'Piloto' | 'Turbo' | 'Campeón Pro';
-  balanceOwedBrl: number; // > 0 = cliente moroso
-  dueDate?: string;
-  lastVisit: string;
-  notes?: string;
-}
-
 export interface StoreProduct {
   id: string;
   name: string;
@@ -202,7 +257,7 @@ export interface StoreProduct {
   description: string;
   image?: string;
   badge?: string;
-  inStock: boolean;
+  active: boolean; // publicado en la tienda (se vende solo si además hay stock)
 }
 
 export interface StoreCartItem {
@@ -212,13 +267,15 @@ export interface StoreCartItem {
 
 export interface StoreOrder {
   id: string;
+  clientId: string | null;
+  customerName: string;
   items: Array<{ productId: string; name: string; qty: number; priceBrl: number }>;
   totalBrl: number;
   totalUsd: number;
   totalVes: number;
   createdAt: string;
-  status: 'pendiente' | 'entregado';
-  customerName: string;
+  status: 'pendiente' | 'entregado' | 'cancelado';
+  payment?: { method: PaymentMethod; paidAt: string; confirmedBy: string };
 }
 
 export interface DynamicCoupon {
@@ -231,10 +288,11 @@ export interface DynamicCoupon {
   serviceId?: string;
   serviceName?: string;
   maxUses: number | null; // 1 = un solo uso, N = N usos, null = ilimitado
-  expiresAt: string; // YYYY-MM-DD
-  active: boolean;
+  expiresAt: string; // YYYY-MM-DD (inclusive)
+  active: boolean; // interruptor manual; "agotado" se calcula con usedCount
   usedCount: number;
   createdBy?: string;
+  ownerClientId?: string; // cupón personal (premio canjeado): solo lo usa ese cliente
 }
 
 export interface CashTransaction {
@@ -246,16 +304,28 @@ export interface CashTransaction {
   amountBrl: number;
   operatorName: string;
   type: 'servicio' | 'tienda' | 'abono';
+  refId?: string;
+}
+
+export interface CashClosure {
+  id: string;
+  closedAt: string;
+  closedBy: string;
+  totalBrl: number;
+  count: number;
+  byMethod: Partial<Record<PaymentMethod, number>>;
+  transactions: CashTransaction[];
 }
 
 export interface StaffShift {
   id: string;
   staffName: string;
-  role: UserRole;
+  role: StaffRole;
   bay?: number;
-  checkIn: string | null;
-  checkOut: string | null;
-  washesCompleted: number;
+  checkIn: string | null; // HH:MM
+  checkOut: string | null; // HH:MM
+  shiftDate?: string; // YYYY-MM-DD del último ingreso
+  washesCompleted: number; // lavados entregados en el turno actual
   active: boolean;
 }
 
@@ -265,7 +335,8 @@ export interface AutomatedAlertRule {
   description: string;
   trigger: 'turno_1h' | 'morosos' | 'inactivos_20d';
   enabled: boolean;
-  lastRun?: string;
+  lastRun?: string; // ISO
+  lastRunDate?: string; // YYYY-MM-DD
 }
 
 export interface AuthSession {
@@ -273,6 +344,5 @@ export interface AuthSession {
   name: string;
   contact: string;
   role: UserRole;
-  provider: 'local-demo' | 'supabase-ready';
-  tokenPreview: string;
+  clientId: string | null;
 }

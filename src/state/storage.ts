@@ -1,0 +1,59 @@
+import { DATA_VERSION, GUEST_SESSION, type AppData } from './types';
+
+export const STORE_KEY = 'ekp_app_state_v5';
+const LEGACY_KEYS = ['ekp_app_state_v4'];
+
+const ARRAY_KEYS = [
+  'clients',
+  'services',
+  'auditLog',
+  'dynamicCoupons',
+  'rewardCoupons',
+  'cashTransactions',
+  'cashClosures',
+  'staffShifts',
+  'alertRules',
+  'bookings',
+  'messages',
+  'products',
+  'storeOrders',
+] as const satisfies ReadonlyArray<keyof AppData>;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Acepta solo datos de esta versión y con la forma esperada; si no, se arranca de cero. */
+export function parseAppData(raw: string | null): AppData | null {
+  if (!raw) return null;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!isRecord(data) || data.version !== DATA_VERSION) return null;
+    if (!ARRAY_KEYS.every((k) => Array.isArray(data[k]))) return null;
+    if (!isRecord(data.birthdayPromo) || !isRecord(data.session)) return null;
+    if (!['BRL', 'USD', 'VES'].includes(String(data.displayCurrency))) return null;
+    const parsed = data as unknown as AppData;
+    return { ...parsed, session: { ...GUEST_SESSION, ...parsed.session } };
+  } catch {
+    return null;
+  }
+}
+
+export function loadAppData(): AppData | null {
+  try {
+    for (const k of LEGACY_KEYS) localStorage.removeItem(k);
+    return parseAppData(localStorage.getItem(STORE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Devuelve false si el navegador no dejó guardar (modo privado o almacenamiento lleno). */
+export function saveAppData(data: AppData): boolean {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+    return true;
+  } catch {
+    return false;
+  }
+}

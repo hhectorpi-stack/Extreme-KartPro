@@ -1,349 +1,402 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Bell,
-  Car,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Plus,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import { useApp } from '../context/AppContext';
-import { STAGE_LABELS } from '../data/catalog';
+import { BadgeCheck, Bell, Car, CheckCircle2, ChevronRight, Clock, Gift, Plus, Sparkles, X } from 'lucide-react';
+import { BTN_PRIMARY, INPUT, LABEL, SELECT } from '../components/styles';
+import { FlashMessage, PaymentBadge } from '../components/ui';
+import { useApp } from '../context/app-context';
+import { normalizePlate } from '../context/createActions';
+import { STAGE_LABELS, STAGE_ORDER, VEHICLE_TYPES, vehicleMultiplier } from '../data/catalog';
+import { useFlash } from '../hooks/useFlash';
+import { canUseFreeWash } from '../lib/loyalty';
+import { BAYS, BAY_COUNT, compareQueueOrder, estimateWaitMin, freeBays, isInBay, isInQueue } from '../lib/queue';
+import { formatBrl } from '../services/currencyService';
+import { findClientByPlate } from '../state/selectors';
+import type { Booking, VehicleTypeId } from '../types';
 
 function maskPlate(plate: string): string {
   if (plate.length <= 3) return plate;
-  return `${plate.slice(0, 2)}***${plate.slice(-2)}`;
+  return `${plate.slice(0, 2)}•••${plate.slice(-2)}`;
 }
 
-export const QueueScreen: React.FC = () => {
-  const {
-    bookings,
-    roleConfig,
-    setBookingStage,
-    advanceBookingStage,
-    assignBay,
-    addWalkInBooking,
-    setActiveScreen,
-  } = useApp();
+const NEXT_LABEL: Partial<Record<Booking['stage'], string>> = {
+  en_espera: 'Pasar a lavado',
+  en_lavado: 'Secado y detalles',
+  secado_detalles: '¡Listo! (avisar)',
+  listo: 'Entregar',
+};
 
-  const canManage = roleConfig.permissions.canManageQueue;
-
-  const [showWalkIn, setShowWalkIn] = useState(false);
-  const [ownerName, setOwnerName] = useState('');
+/** Ingreso sin cita: usa el menú real de servicios y el tipo de vehículo para el precio. */
+const WalkInForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+  const { data, addWalkIn } = useApp();
   const [plate, setPlate] = useState('');
+  const [ownerName, setOwnerName] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
-  const [serviceName, setServiceName] = useState('Lavado Express');
+  const [vehicleType, setVehicleType] = useState<VehicleTypeId>('sedan');
+  const [serviceId, setServiceId] = useState(data.services[0]?.id ?? '');
+  const [useFreeWash, setUseFreeWash] = useState(false);
+  const { flash, report } = useFlash();
 
-  const active = useMemo(
-    () => bookings.filter((b) => b.stage !== 'entregado'),
-    [bookings]
-  );
-  const inBay = active.filter((b) => b.stage === 'en_lavado' || b.stage === 'secado_detalles');
-  const waiting = active.filter((b) => b.stage === 'en_espera');
-  const ready = active.filter((b) => b.stage === 'listo');
+  const match = findClientByPlate(data.clients, normalizePlate(plate));
+  const service = data.services.find((s) => s.id === serviceId);
+  const freeWashOk = canUseFreeWash(match, service);
+  const price = service ? service.priceBrl * vehicleMultiplier(vehicleType) : 0;
 
-  const avgWaitMin = waiting.length * 18 + (inBay.length >= 3 ? 15 : 0);
-
-  const bays = [1, 2, 3].map((bayNum) => {
-    const car = inBay.find((b) => b.bay === bayNum);
-    return { bayNum, car };
-  });
-
-  const handleWalkInSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!plate.trim() || !vehicleModel.trim()) return;
-    addWalkInBooking({
-      ownerName: ownerName.trim() || 'Cliente en sitio',
-      plate: plate.trim().toUpperCase(),
-      vehicleModel: vehicleModel.trim(),
-      serviceName,
-      priceBrl: serviceName === 'Lavado Completo Pro' ? 55 : serviceName === 'Extreme Wax Premium' ? 90 : 35,
-      durationMin: serviceName === 'Lavado Completo Pro' ? 45 : serviceName === 'Extreme Wax Premium' ? 70 : 25,
-    });
-    setOwnerName('');
-    setPlate('');
-    setVehicleModel('');
-    setShowWalkIn(false);
+  const onPlate = (value: string) => {
+    setPlate(value.toUpperCase());
+    const c = findClientByPlate(data.clients, normalizePlate(value));
+    if (c) {
+      if (!vehicleModel) setVehicleModel(c.vehicleModel);
+      if (c.vehicleType) setVehicleType(c.vehicleType);
+    }
   };
 
   return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const res = addWalkIn({
+          clientId: match?.id ?? null,
+          ownerName,
+          plate,
+          vehicleModel,
+          vehicleType,
+          serviceId,
+          addonIds: [],
+          useFreeWash: useFreeWash && freeWashOk,
+        });
+        if (report(res)) onDone();
+      }}
+      className="rounded-2xl bg-[#141419] border border-red-500/40 p-3.5 space-y-2.5"
+    >
+      <div className="text-[12px] font-bold text-white uppercase tracking-wider">Ingreso sin cita</div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="wi-plate" className={LABEL}>Placa *</label>
+          <input id="wi-plate" value={plate} onChange={(e) => onPlate(e.target.value)} className={`${INPUT} uppercase`} autoComplete="off" />
+        </div>
+        <div>
+          <label htmlFor="wi-owner" className={LABEL}>Cliente *</label>
+          <input
+            id="wi-owner"
+            value={match ? match.name : ownerName}
+            disabled={!!match}
+            onChange={(e) => setOwnerName(e.target.value)}
+            className={INPUT}
+          />
+        </div>
+      </div>
+      {match && (
+        <p className="text-[11.5px] text-emerald-300">
+          Cliente registrado: {match.name} ({match.id}) · {match.stamps}/10 sellos
+        </p>
+      )}
+      <div>
+        <label htmlFor="wi-model" className={LABEL}>Vehículo *</label>
+        <input id="wi-model" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Toyota Corolla Negro" className={INPUT} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="wi-type" className={LABEL}>Tipo</label>
+          <select id="wi-type" value={vehicleType} onChange={(e) => setVehicleType(e.target.value as VehicleTypeId)} className={SELECT}>
+            {VEHICLE_TYPES.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="wi-service" className={LABEL}>Servicio</label>
+          <select
+            id="wi-service"
+            value={serviceId}
+            onChange={(e) => {
+              setServiceId(e.target.value);
+              setUseFreeWash(false);
+            }}
+            className={SELECT}
+          >
+            {data.services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {freeWashOk && (
+        <label className="flex items-center gap-2 text-[12px] text-amber-200">
+          <input type="checkbox" checked={useFreeWash} onChange={(e) => setUseFreeWash(e.target.checked)} className="accent-amber-400" />
+          <Gift className="w-4 h-4" /> Usar lavado gratis ({match?.freeWashesAvailable} disponible/s)
+        </label>
+      )}
+      <div className="flex items-center justify-between text-[12px] text-zinc-400">
+        <span>
+          {service ? `${service.durationMin} min` : ''} · precio base {formatBrl(price)}
+        </span>
+        <span className="text-zinc-500">Cumpleaños se aplica solo</span>
+      </div>
+      <FlashMessage flash={flash} />
+      <button type="submit" className={`${BTN_PRIMARY} w-full py-2.5 text-[13px]`}>
+        Añadir a la cola
+      </button>
+    </form>
+  );
+};
+
+const QueueItem: React.FC<{ booking: Booking; position: number; manage: boolean; mine: boolean }> = ({ booking: bk, position, manage, mine }) => {
+  const { data, advanceStage, markReady, assignBay, can, setPaymentBookingId } = useApp();
+  const { flash, report } = useFlash();
+  const waiting = bk.stage === 'en_espera';
+  const available = freeBays(data.bookings, bk.id);
+  const nextStage = STAGE_ORDER[STAGE_ORDER.indexOf(bk.stage) + 1];
+  const blocked = waiting && available.length === 0;
+
+  return (
+    <article
+      className={`rounded-2xl border p-3 space-y-2 ${
+        mine ? 'bg-red-950/30 border-red-500/60' : waiting ? 'bg-[#121216] border-zinc-800' : 'bg-[#15151b] border-red-500/35'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div
+            className={`h-8 w-8 rounded-xl font-display font-bold text-[13px] flex items-center justify-center shrink-0 ${
+              waiting ? 'bg-zinc-900 border border-zinc-700 text-zinc-200' : 'bg-red-600 text-white'
+            }`}
+          >
+            {position}
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13px] font-bold text-white truncate">
+              {mine ? 'Tu vehículo · ' : ''}
+              {bk.vehicleModel}{' '}
+              <span className="text-zinc-400 font-medium text-[12px] font-mono">({manage || mine ? bk.plate : maskPlate(bk.plate)})</span>
+            </div>
+            <div className="text-[11.5px] text-zinc-400 truncate">
+              {bk.serviceName}
+              {manage ? ` · ${bk.ownerName}` : ''} · {bk.isWalkIn ? `llegó ${bk.timeSlot}` : `turno ${bk.timeSlot}`}
+            </div>
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10.5px] font-bold text-zinc-200">
+            <Car className="w-3 h-3 text-red-400" />
+            {STAGE_LABELS[bk.stage].short}
+          </span>
+          <div className="text-[11px] text-zinc-500 mt-1">{bk.bay && !waiting ? `Bahía ${bk.bay}` : `~${bk.estimatedMin || 25} min`}</div>
+        </div>
+      </div>
+
+      {manage && (
+        <div className="space-y-1.5 pt-1.5 border-t border-zinc-800/80">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {waiting && available.length > 0 && (
+              <>
+                <label htmlFor={`bay-${bk.id}`} className="sr-only">Bahía</label>
+                <select
+                  id={`bay-${bk.id}`}
+                  value={bk.bay && available.includes(bk.bay) ? bk.bay : available[0]}
+                  onChange={(e) => report(assignBay(bk.id, Number(e.target.value)))}
+                  className="rounded-lg bg-zinc-900 border border-zinc-700 px-2 py-1.5 text-[12px] text-zinc-200"
+                >
+                  {available.map((n) => (
+                    <option key={n} value={n}>
+                      Bahía {n}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {nextStage && (
+              <button
+                onClick={() => report(advanceStage(bk.id))}
+                disabled={blocked}
+                className="flex-1 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-100 text-[12px] font-semibold flex items-center justify-center gap-1"
+              >
+                {NEXT_LABEL[bk.stage]}
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {isInBay(bk) && bk.stage === 'en_lavado' && (
+              <button
+                onClick={() => report(markReady(bk.id))}
+                className="py-1.5 px-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold flex items-center gap-1"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                ¡Listo!
+              </button>
+            )}
+          </div>
+          {blocked && <p className="text-[11.5px] text-amber-300">Las {BAY_COUNT} bahías están ocupadas.</p>}
+          <div className="flex items-center gap-1.5">
+            <PaymentBadge paid={!!bk.payment} />
+            <span className="text-[11.5px] text-zinc-400">{formatBrl(bk.totalBrl)}</span>
+            {can('canConfirmPayments') && !bk.payment && (
+              <button
+                onClick={() => setPaymentBookingId(bk.id)}
+                className="ml-auto px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11.5px] font-bold flex items-center gap-1"
+              >
+                <BadgeCheck className="w-3.5 h-3.5" />
+                Confirmar pago
+              </button>
+            )}
+          </div>
+          <FlashMessage flash={flash} />
+        </div>
+      )}
+    </article>
+  );
+};
+
+export const QueueScreen: React.FC = () => {
+  const { data, today, can, me, navigate, advanceStage, setPaymentBookingId } = useApp();
+  const manage = can('canManageQueue');
+  const [showWalkIn, setShowWalkIn] = useState(false);
+  const { flash, report } = useFlash();
+
+  const queue = useMemo(() => data.bookings.filter((b) => isInQueue(b, today)).sort(compareQueueOrder), [data.bookings, today]);
+  const inBay = queue.filter(isInBay);
+  const waiting = queue.filter((b) => b.stage === 'en_espera');
+  const ready = queue.filter((b) => b.stage === 'listo');
+  const waitMin = estimateWaitMin(queue);
+  const ordered = [...inBay, ...waiting];
+
+  return (
     <div className="px-3.5 py-3.5 space-y-4">
-      {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h1 className="font-display font-bold text-[20px] text-white leading-tight">
-            Cola de Espera en Vivo
-          </h1>
-          <p className="text-[11px] text-zinc-400 mt-0.5">
-            {canManage ? 'Control de bahías y turnos en tiempo real' : 'Estado actual de turnos antes de venir'}
-          </p>
+          <h1 className="font-display font-bold text-[20px] text-white leading-tight">Cola de espera en vivo</h1>
+          <p className="text-[12px] text-zinc-400 mt-0.5">{manage ? 'Bahías y turnos de hoy' : 'Cómo está el local antes de venir'}</p>
         </div>
-
-        {canManage ? (
+        {manage ? (
           <button
             onClick={() => setShowWalkIn((v) => !v)}
-            className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold flex items-center gap-1 shrink-0"
+            aria-expanded={showWalkIn}
+            className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold flex items-center gap-1 shrink-0"
           >
             {showWalkIn ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             {showWalkIn ? 'Cerrar' : 'Ingreso'}
           </button>
         ) : (
-          <button
-            onClick={() => setActiveScreen('reservas')}
-            className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold shrink-0"
-          >
+          <button onClick={() => navigate('reservas')} className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold shrink-0">
             Reservar
           </button>
         )}
       </div>
 
-      {/* Formulario rápido de ingreso sin cita (solo staff) */}
-      {canManage && showWalkIn && (
-        <form
-          onSubmit={handleWalkInSubmit}
-          className="rounded-2xl bg-[#141419] border border-red-500/40 p-3.5 space-y-2.5"
-        >
-          <div className="text-[11.5px] font-bold text-white uppercase tracking-wider">
-            Ingreso rápido a la cola (sin cita)
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={plate}
-              onChange={(e) => setPlate(e.target.value.toUpperCase())}
-              placeholder="Placa *"
-              className="rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12px] text-white uppercase"
-            />
-            <input
-              type="text"
-              value={ownerName}
-              onChange={(e) => setOwnerName(e.target.value)}
-              placeholder="Cliente"
-              className="rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12px] text-white"
-            />
-          </div>
-          <input
-            type="text"
-            value={vehicleModel}
-            onChange={(e) => setVehicleModel(e.target.value)}
-            placeholder="Vehículo (ej. Toyota Corolla Negro) *"
-            className="w-full rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12px] text-white"
-          />
-          <select
-            value={serviceName}
-            onChange={(e) => setServiceName(e.target.value)}
-            className="w-full rounded-xl bg-black/60 border border-zinc-700 px-3 py-2 text-[12px] text-white"
-          >
-            <option value="Lavado Express">Lavado Express (25 min)</option>
-            <option value="Lavado Completo Pro">Lavado Completo Pro (45 min)</option>
-            <option value="Extreme Wax Premium">Extreme Wax Premium (70 min)</option>
-          </select>
-          <button
-            type="submit"
-            className="w-full py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold"
-          >
-            Añadir a la cola
-          </button>
-        </form>
-      )}
+      {manage && showWalkIn && <WalkInForm onDone={() => setShowWalkIn(false)} />}
 
-      {/* Resumen KPI de la cola */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3 text-center">
-          <div className="text-[9.5px] uppercase tracking-wider text-zinc-500 font-bold">En bahía</div>
-          <div className="font-display font-bold text-[22px] text-red-400 leading-none mt-1">
-            {inBay.length}
+        {[
+          { label: 'En bahía', value: inBay.length, sub: `de ${BAY_COUNT} bahías`, cls: 'text-red-400' },
+          { label: 'En espera', value: waiting.length, sub: 'vehículos', cls: 'text-white' },
+          { label: 'Espera aprox.', value: `${waitMin}m`, sub: 'para quien llega', cls: 'text-emerald-400' },
+        ].map((k) => (
+          <div key={k.label} className="rounded-2xl bg-[#121216] border border-zinc-800 p-3 text-center">
+            <div className="text-[10.5px] uppercase tracking-wider text-zinc-500 font-bold">{k.label}</div>
+            <div className={`font-display font-bold text-[22px] leading-none mt-1 ${k.cls}`}>{k.value}</div>
+            <div className="text-[10.5px] text-zinc-500 mt-1">{k.sub}</div>
           </div>
-          <div className="text-[9.5px] text-zinc-500 mt-1">de 3 bahías</div>
-        </div>
-        <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3 text-center">
-          <div className="text-[9.5px] uppercase tracking-wider text-zinc-500 font-bold">En espera</div>
-          <div className="font-display font-bold text-[22px] text-white leading-none mt-1">
-            {waiting.length}
-          </div>
-          <div className="text-[9.5px] text-zinc-500 mt-1">vehículos</div>
-        </div>
-        <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3 text-center">
-          <div className="text-[9.5px] uppercase tracking-wider text-zinc-500 font-bold">Espera aprox.</div>
-          <div className="font-display font-bold text-[22px] text-emerald-400 leading-none mt-1">
-            {avgWaitMin}m
-          </div>
-          <div className="text-[9.5px] text-zinc-500 mt-1">estimada</div>
-        </div>
+        ))}
       </div>
 
-      {/* Estado de las 3 bahías */}
       <section className="space-y-2">
         <div className="flex items-center gap-1.5">
           <Sparkles className="w-4 h-4 text-red-400" />
-          <h2 className="font-display font-bold text-[14.5px] text-white">Bahías de Lavado</h2>
+          <h2 className="font-display font-bold text-[15px] text-white">Bahías de lavado</h2>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          {bays.map(({ bayNum, car }) => (
-            <div
-              key={bayNum}
-              className={`rounded-2xl border p-2.5 ${
-                car
-                  ? 'bg-red-950/25 border-red-500/40'
-                  : 'bg-[#121216] border-dashed border-zinc-700/80'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Bahía {bayNum}
-                </span>
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    car ? 'bg-red-500 animate-pulse-soft' : 'bg-emerald-400'
-                  }`}
-                />
-              </div>
-              {car ? (
-                <div className="mt-1.5">
-                  <div className="text-[11px] font-bold text-white truncate">
-                    {canManage ? car.plate : maskPlate(car.plate)}
-                  </div>
-                  <div className="text-[9.5px] text-zinc-400 truncate">{STAGE_LABELS[car.stage].short}</div>
+          {BAYS.map((bayNum) => {
+            const car = inBay.find((b) => b.bay === bayNum);
+            const mine = !!car && !!me && car.clientId === me.id;
+            return (
+              <div
+                key={bayNum}
+                className={`rounded-2xl border p-2.5 ${car ? 'bg-red-950/25 border-red-500/40' : 'bg-[#121216] border-dashed border-zinc-700/80'}`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Bahía {bayNum}</span>
+                  <span className={`h-2 w-2 rounded-full ${car ? 'bg-red-500 animate-pulse-soft' : 'bg-emerald-400'}`} />
                 </div>
-              ) : (
-                <div className="mt-1.5 text-[11px] font-semibold text-emerald-400">Libre</div>
-              )}
-            </div>
-          ))}
+                {car ? (
+                  <div className="mt-1.5">
+                    <div className="text-[12px] font-bold text-white truncate font-mono">{manage || mine ? car.plate : maskPlate(car.plate)}</div>
+                    <div className="text-[11px] text-zinc-400 truncate">{mine ? 'Tu vehículo' : STAGE_LABELS[car.stage].short}</div>
+                  </div>
+                ) : (
+                  <div className="mt-1.5 text-[12px] font-semibold text-emerald-400">Libre</div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* Listos para retirar */}
       {ready.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-            Listos para retirar ({ready.length})
-          </h2>
-          {ready.map((bk) => (
-            <div
-              key={bk.id}
-              className="rounded-2xl bg-emerald-950/25 border border-emerald-500/45 p-3 flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-bold text-white truncate">
-                  {bk.vehicleModel} · {canManage ? bk.plate : maskPlate(bk.plate)}
-                </div>
-                <div className="text-[10.5px] text-emerald-300">
-                  {bk.serviceName} · ¡Listo!
-                </div>
-              </div>
-              {canManage && (
-                <button
-                  onClick={() => advanceBookingStage(bk.id)}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-bold flex items-center gap-1 shrink-0"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Entregar
-                </button>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {/* Turnos activos en orden */}
-      <section className="space-y-2">
-        <div className="flex items-center gap-1.5">
-          <Clock className="w-4 h-4 text-zinc-400" />
-          <h2 className="font-display font-bold text-[14.5px] text-white">Orden de Turnos</h2>
-        </div>
-
-        <div className="space-y-2">
-          {[...inBay, ...waiting].map((bk, idx) => {
-            const isWaiting = bk.stage === 'en_espera';
+          <h2 className="text-[12px] font-bold uppercase tracking-wider text-emerald-400">Listos para retirar ({ready.length})</h2>
+          {ready.map((bk) => {
+            const mine = !!me && bk.clientId === me.id;
             return (
-              <article
-                key={bk.id}
-                className={`rounded-2xl border p-3 space-y-2 ${
-                  isWaiting
-                    ? 'bg-[#121216] border-zinc-800'
-                    : 'bg-[#15151b] border-red-500/35'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div
-                      className={`h-8 w-8 rounded-xl font-display font-bold text-[13px] flex items-center justify-center shrink-0 ${
-                        isWaiting
-                          ? 'bg-zinc-900 border border-zinc-700 text-zinc-200'
-                          : 'bg-red-600 text-white'
-                      }`}
+              <div key={bk.id} className="rounded-2xl bg-emerald-950/25 border border-emerald-500/45 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-white truncate">
+                      {mine ? 'Tu vehículo · ' : ''}
+                      {bk.vehicleModel} · <span className="font-mono">{manage || mine ? bk.plate : maskPlate(bk.plate)}</span>
+                    </div>
+                    <div className="text-[11.5px] text-emerald-300">
+                      {bk.serviceName}
+                      {manage ? ` · ${bk.ownerName}` : ''} · ¡Listo!
+                    </div>
+                  </div>
+                  {manage && (
+                    <button
+                      onClick={() => report(advanceStage(bk.id))}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-bold flex items-center gap-1 shrink-0"
                     >
-                      #{idx + 1}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-white truncate">
-                        {bk.vehicleModel}{' '}
-                        <span className="text-zinc-400 font-medium text-[11px]">
-                          ({canManage ? bk.plate : maskPlate(bk.plate)})
-                        </span>
-                      </div>
-                      <div className="text-[10.5px] text-zinc-400 truncate">
-                        {bk.serviceName}
-                        {canManage && bk.ownerName ? ` · ${bk.ownerName}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[9.5px] font-bold text-zinc-200">
-                      <Car className="w-2.5 h-2.5 text-red-400" />
-                      {STAGE_LABELS[bk.stage].short}
-                    </span>
-                    <div className="text-[9.5px] text-zinc-500 mt-1">
-                      {bk.bay ? `Bahía ${bk.bay}` : `~${bk.estimatedMin || 25} min`}
-                    </div>
-                  </div>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Entregar
+                    </button>
+                  )}
                 </div>
-
-                {canManage && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-800/80">
-                    <button
-                      onClick={() => setBookingStage(bk.id, 'listo')}
-                      className="flex-1 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[10.5px] font-bold flex items-center justify-center gap-1"
-                    >
-                      <Bell className="w-3 h-3" />
-                      ¡Listo! (Push)
-                    </button>
-                    <button
-                      onClick={() => advanceBookingStage(bk.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10.5px] font-semibold flex items-center gap-0.5"
-                    >
-                      Avanzar
-                      <ChevronRight className="w-3 h-3" />
-                    </button>
-                    {!bk.bay && (
-                      <select
-                        defaultValue=""
-                        onChange={(e) => {
-                          const num = Number(e.target.value);
-                          if (num) assignBay(bk.id, num);
-                        }}
-                        className="rounded-lg bg-zinc-900 border border-zinc-700 px-1.5 py-1.5 text-[10px] text-zinc-200"
+                {manage && (
+                  <div className="flex items-center gap-1.5">
+                    <PaymentBadge paid={!!bk.payment} />
+                    <span className="text-[11.5px] text-zinc-400">{formatBrl(bk.totalBrl)}</span>
+                    {can('canConfirmPayments') && !bk.payment && (
+                      <button
+                        onClick={() => setPaymentBookingId(bk.id)}
+                        className="ml-auto px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11.5px] font-bold flex items-center gap-1"
                       >
-                        <option value="" disabled>
-                          Bahía
-                        </option>
-                        <option value="1">B1</option>
-                        <option value="2">B2</option>
-                        <option value="3">B3</option>
-                      </select>
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                        Confirmar pago
+                      </button>
+                    )}
+                    {!can('canConfirmPayments') && !bk.payment && (
+                      <span className="ml-auto text-[11px] text-amber-300">El admin confirma el pago</span>
                     )}
                   </div>
                 )}
-              </article>
+              </div>
             );
           })}
+          <FlashMessage flash={flash} />
+        </section>
+      )}
 
-          {inBay.length === 0 && waiting.length === 0 && (
-            <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-6 text-center text-[12px] text-zinc-400">
-              ¡Todas las bahías están libres en este momento!
+      <section className="space-y-2">
+        <div className="flex items-center gap-1.5">
+          <Clock className="w-4 h-4 text-zinc-400" />
+          <h2 className="font-display font-bold text-[15px] text-white">Orden de turnos</h2>
+        </div>
+        <div className="space-y-2">
+          {ordered.map((bk, idx) => (
+            <QueueItem key={bk.id} booking={bk} position={idx + 1} manage={manage} mine={!!me && bk.clientId === me.id} />
+          ))}
+          {ordered.length === 0 && (
+            <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-6 text-center text-[13px] text-zinc-400">
+              ¡No hay vehículos esperando ahora mismo!
             </div>
           )}
         </div>
