@@ -1,9 +1,9 @@
 // Service Worker de Extreme Kart Pro.
 // Solo se registra en producción (ver src/services/pushService.ts).
-// Cada compilación reemplaza 20261219234426 (ver vite.config.ts): así el navegador
+// Cada compilación reemplaza 20261219234822 (ver vite.config.ts): así el navegador
 // detecta la versión nueva y la app ofrece «Actualizar». La nueva versión espera
 // a que el usuario acepte (mensaje SKIP_WAITING) para no recargar a mitad de uso.
-const BUILD_ID = '20261219234426';
+const BUILD_ID = '20261219234822';
 const CACHE_PREFIX = 'extreme-kart-pro-';
 const CACHE_NAME = `${CACHE_PREFIX}v3-${BUILD_ID}`;
 /** Carpeta donde está publicada la app: «/» o, en GitHub Pages, «/Extreme-KartPro/». */
