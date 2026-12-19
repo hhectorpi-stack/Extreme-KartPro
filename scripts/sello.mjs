@@ -57,19 +57,19 @@ browser.on('disconnected', () => void shutdown(0));
 const [page] = await browser.pages();
 await page.goto(`${base}/`, { waitUntil: 'networkidle0' });
 
-// Datos demo frescos, sesión de Carlos (cliente), sin avisos encima y la tarjeta ya "vista".
+// Datos demo frescos, sesión de Jhonatan (cliente), sin avisos encima y la tarjeta ya "vista".
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${base}/`, { waitUntil: 'networkidle0' });
 const client = await page.evaluate(
   ({ STORE_KEY, SEEN_KEY }) => {
     const data = JSON.parse(localStorage.getItem(STORE_KEY));
-    const carlos = data.clients.find((c) => c.name === 'Carlos Mendoza') ?? data.clients[0];
-    data.session = { loggedIn: true, name: carlos.name, contact: carlos.phone, role: 'cliente', clientId: carlos.id };
+    const jhonatan = data.clients.find((c) => c.name === 'Jhonatan Gonzalez') ?? data.clients[0];
+    data.session = { loggedIn: true, name: jhonatan.name, contact: jhonatan.phone, role: 'cliente', clientId: jhonatan.id };
     data.overlays = [];
     localStorage.setItem(STORE_KEY, JSON.stringify(data));
-    localStorage.setItem(SEEN_KEY, JSON.stringify({ [carlos.id]: carlos.totalWashes }));
+    localStorage.setItem(SEEN_KEY, JSON.stringify({ [jhonatan.id]: jhonatan.totalWashes }));
     localStorage.setItem('ekp_notif_toast_closed_v1', '1');
-    return { id: carlos.id, name: carlos.name, stamps: carlos.stamps };
+    return { id: jhonatan.id, name: jhonatan.name, stamps: jhonatan.stamps };
   },
   { STORE_KEY, SEEN_KEY }
 );

@@ -16,7 +16,7 @@ declare global {
 
 const SESSIONS: Array<{ label: string; session: AuthSession }> = [
   { label: 'invitado', session: { loggedIn: false, name: 'Invitado', contact: '', role: 'cliente', clientId: null } },
-  { label: 'cliente', session: { loggedIn: true, name: 'Carlos Mendoza', contact: '', role: 'cliente', clientId: DEMO_CLIENT_IDS.carlos } },
+  { label: 'cliente', session: { loggedIn: true, name: 'Jhonatan Gonzalez', contact: '', role: 'cliente', clientId: DEMO_CLIENT_IDS.jhonatan } },
   ...(['operador', 'gerente', 'admin', 'developer'] as UserRole[]).map((role) => ({
     label: role,
     session: { loggedIn: true, name: `Prueba ${role}`, contact: '', role, clientId: null },
@@ -87,8 +87,8 @@ describe('tarjeta de miembro', () => {
   it('el inicio del cliente muestra su nombre, su ID y la tarjeta de sellos', async () => {
     const { text, errors } = await renderScreen(SESSIONS[1].session, 'inicio');
     expect(errors).toEqual([]);
-    expect(text).toContain(`ID ${DEMO_CLIENT_IDS.carlos}`);
-    expect(text).toContain('Carlos Mendoza');
+    expect(text).toContain(`ID ${DEMO_CLIENT_IDS.jhonatan}`);
+    expect(text).toContain('Jhonatan Gonzalez');
     expect(text).not.toMatch(/sumar sello/i);
     // Sin chip, sin nivel en la tarjeta, sin tarjetas de puntos debajo ni el texto de los sellos.
     expect(text).not.toMatch(/Turbo|Cada servicio pagado|puntos/i);
@@ -154,7 +154,7 @@ describe('cola del cliente', () => {
     const { text, errors } = await renderScreen(sessionOf('cliente'), 'cola');
     expect(errors).toEqual([]);
     expect(text).toMatch(/delante de ti|Tu vehículo está en la bahía/);
-    const others = data.bookings.filter((b) => b.clientId !== DEMO_CLIENT_IDS.carlos && b.plate);
+    const others = data.bookings.filter((b) => b.clientId !== DEMO_CLIENT_IDS.jhonatan && b.plate);
     expect(others.length).toBeGreaterThan(0);
     for (const b of others) expect(text, b.plate).not.toContain(b.plate!);
   });
@@ -242,7 +242,7 @@ describe('presentación guiada', () => {
     // Sesión real de visitante: no corre alertas automáticas, así lo guardado solo cambiaría si la demo se filtrara.
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...createInitialAppData(new Date()), session: SESSIONS[0].session }));
     window.history.replaceState(null, '', '/?presentacion=1');
-    const demoCarlos = createInitialAppData(new Date()).clients.find((c) => c.id === DEMO_CLIENT_IDS.carlos)!;
+    const demoJhonatan = createInitialAppData(new Date()).clients.find((c) => c.id === DEMO_CLIENT_IDS.jhonatan)!;
 
     const errors: unknown[] = [];
     const consoleError = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => errors.push(args));
@@ -272,8 +272,8 @@ describe('presentación guiada', () => {
         expect(host.querySelector(`[data-tour="${step.target}"]`), step.id).not.toBeNull();
       }
       if (step.id === 'sello') {
-        const card = host.querySelector('[aria-label^="Tarjeta de miembro de Carlos"]');
-        expect(card?.getAttribute('aria-label')).toContain(`${demoCarlos.stamps + 1} de 10 sellos`);
+        const card = host.querySelector('[aria-label^="Tarjeta de miembro de Jhonatan"]');
+        expect(card?.getAttribute('aria-label')).toContain(`${demoJhonatan.stamps + 1} de 10 sellos`);
       }
       if (step.id === 'avisos-cliente') {
         expect(overlayDialogs()).toBe(1);

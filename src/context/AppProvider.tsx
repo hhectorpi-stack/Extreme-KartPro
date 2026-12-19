@@ -54,7 +54,7 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 function presentationSession(view: PresentationView): AuthSession {
   if (view === 'invitado') return GUEST_SESSION;
   if (view === 'cliente') {
-    return { loggedIn: true, name: 'Carlos Mendoza', contact: '+58 414 555 0101', role: 'cliente', clientId: DEMO_CLIENT_IDS.carlos };
+    return { loggedIn: true, name: 'Jhonatan Gonzalez', contact: '+58 414 555 0101', role: 'cliente', clientId: DEMO_CLIENT_IDS.jhonatan };
   }
   return { loggedIn: true, name: `${ROLE_CONFIGS[view].label} (demo)`, contact: '', role: view, clientId: null };
 }
@@ -399,6 +399,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginStaff: withReset(actions.loginStaff),
         createAdminPin: async (input: { name: string; pin: string; confirm: string }): Promise<Result> =>
           sandbox.current ? fail(TOUR_TEXT) : withReset(actions.createAdminPin)(input),
+        enterDemoAdmin: async (): Promise<Result> => (sandbox.current ? fail(TOUR_TEXT) : withReset(actions.enterDemoAdmin)()),
         setRolePin: async (r: StaffRole, pin: string): Promise<Result> => (sandbox.current ? fail(TOUR_TEXT) : actions.setRolePin(r, pin)),
         getPinStatus: async () => staffPinStatus(),
         requestClientCode: async (): Promise<Result<{ phone: string }>> => fail('El código por SMS necesita el servidor.'),
@@ -435,6 +436,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       loginClient: async (): Promise<Result<{ isNew: boolean }>> => fail('Con servidor se entra con el código por SMS.'),
       loginStaff: (input: { name: string; role: StaffRole; pin: string }) => staffEntry({ op: 'staffLogin', ...input }),
       createAdminPin: (input: { name: string; pin: string; confirm: string }) => staffEntry({ op: 'createAdminPin', ...input }),
+      enterDemoAdmin: async (): Promise<Result> => fail('Solo está disponible en la demo.'),
       setRolePin: async (r: StaffRole, pin: string): Promise<Result> => {
         if (sandbox.current) return fail(TOUR_TEXT);
         const res = await ask({ op: 'setRolePin', role: r, pin });

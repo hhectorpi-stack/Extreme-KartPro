@@ -6,6 +6,7 @@ import { addDaysLocal, formatHHMM, minutesOfDay, todayLocal, yearOf } from '../l
 import { generateClientId, newId, uniqueCode } from '../lib/ids';
 import { MAX_OVERLAY_IMAGE_CHARS } from '../lib/image';
 import { isSafeImageSrc, safeWebUrl } from '../lib/links';
+import { publicDemo } from '../lib/publicDemo';
 import { PIN_PATTERN, hasStaffPin, setStaffPin, verifyStaffPin } from '../lib/pins';
 import { pinLockRemainingMs, registerPinFailure, resetPinFailures } from '../lib/pinLockout';
 import { convertWithSnapshot, round2, snapshotFromRates } from '../lib/pricing';
@@ -281,6 +282,13 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
     setStaffPin('admin', input.pin);
     staffLogin(input.name, 'admin');
     recordAudit({ category: 'sistema', action: 'Creó PIN de administrador', target: 'Acceso del personal' });
+    return { ok: true };
+  };
+
+  /** Demo pública: entra con la cuenta de administrador de prueba, sin PIN y solo sobre datos demo. */
+  const enterDemoAdmin = (): Result => {
+    if (!publicDemo || !getState().demoMode) return fail('Solo está disponible en la demo.');
+    staffLogin('Administrador de prueba', 'admin');
     return { ok: true };
   };
 
@@ -830,6 +838,7 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
     loginClient,
     loginStaff,
     createAdminPin,
+    enterDemoAdmin,
     setRolePin,
     logout,
     setDisplayCurrency,

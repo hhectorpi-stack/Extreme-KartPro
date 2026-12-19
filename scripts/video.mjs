@@ -362,14 +362,14 @@ async function openApp(frame, base, { view, screen }) {
   await frame.evaluate(
     ({ STORE_KEY, SEEN_KEY, sessions, view }) => {
       const data = JSON.parse(localStorage.getItem(STORE_KEY));
-      const carlos = data.clients.find((c) => c.name === 'Carlos Mendoza');
+      const jhonatan = data.clients.find((c) => c.name === 'Jhonatan Gonzalez');
       data.session =
         view === 'cliente'
-          ? { loggedIn: true, name: carlos.name, contact: carlos.phone, role: 'cliente', clientId: carlos.id }
+          ? { loggedIn: true, name: jhonatan.name, contact: jhonatan.phone, role: 'cliente', clientId: jhonatan.id }
           : sessions[view];
       data.overlays = [];
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
-      localStorage.setItem(SEEN_KEY, JSON.stringify({ [carlos.id]: carlos.totalWashes }));
+      localStorage.setItem(SEEN_KEY, JSON.stringify({ [jhonatan.id]: jhonatan.totalWashes }));
       localStorage.setItem('ekp_notif_toast_closed_v1', '1');
       localStorage.removeItem('ekp_overlays_closed_v1');
     },
@@ -460,11 +460,11 @@ function controls(page, frame) {
         { STORE_KEY, fnSource: fn.toString(), overlay: PROMO_OVERLAY(new Date().toISOString()) }
       );
     },
-    /** Un sello nuevo en la tarjeta de Carlos (como al confirmar un pago). */
+    /** Un sello nuevo en la tarjeta de Jhonatan (como al confirmar un pago). */
     async stamp() {
       await frame.evaluate((STORE_KEY) => {
         const data = JSON.parse(localStorage.getItem(STORE_KEY));
-        const c = data.clients.find((x) => x.name === 'Carlos Mendoza');
+        const c = data.clients.find((x) => x.name === 'Jhonatan Gonzalez');
         c.stamps = Math.min(9, c.stamps + 1);
         c.totalWashes += 1;
         const newValue = JSON.stringify(data);

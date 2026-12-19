@@ -38,8 +38,8 @@ export const VIEW_LABELS: Record<PresentationView, string> = {
   developer: 'Desarrollador',
 };
 
-/** Reserva demo de Carlos que está lavándose y aún no se pagó. */
-const CARLOS_BOOKING = 'RSV-C7K2M9';
+/** Reserva demo de Jhonatan que está lavándose y aún no se pagó. */
+const JHONATAN_BOOKING = 'RSV-C7K2M9';
 
 /** Ids de los avisos de ejemplo publicados en el paso de avisos, para quitarlos al salir. */
 let demoOverlayIds: string[] = [];
@@ -100,7 +100,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'hero',
     title: 'La puerta de entrada',
     why: 'Quien abre la app por primera vez ve la promoción de la tarjeta (10 sellos = 1 lavado gratis) y puede mirar servicios, precios y la cola sin registrarse.',
-    what: `El cliente toca «Entrar», escribe su nombre y teléfono, y el sistema le crea su tarjeta con un ID único, por ejemplo ${DEMO_CLIENT_IDS.carlos}.`,
+    what: `El cliente toca «Entrar», escribe su nombre y teléfono, y el sistema le crea su tarjeta con un ID único, por ejemplo ${DEMO_CLIENT_IDS.jhonatan}.`,
   },
   {
     id: 'tarjeta',
@@ -199,21 +199,21 @@ export const TOUR_STEPS: TourStep[] = [
     screen: 'inicio',
     target: 'member-card',
     title: 'Pago confirmado = sello nuevo',
-    why: 'Acabamos de confirmar, como administrador, el pago del lavado de Carlos. Es el único camino para sumar un sello: ni el cliente ni el operador pueden hacerlo, así no hay sellos regalados.',
+    why: 'Acabamos de confirmar, como administrador, el pago del lavado de Jhonatan. Es el único camino para sumar un sello: ni el cliente ni el operador pueden hacerlo, así no hay sellos regalados.',
     what: 'Mira la tarjeta: el sello nuevo cae de golpe en su casilla. Al llegar a 10, el cliente gana un lavado gratis automáticamente.',
     enter: (app) => {
       if (!app.presentation) return;
-      const carlos = app.data.clients.find((c) => c.id === DEMO_CLIENT_IDS.carlos);
-      const booking = app.data.bookings.find((b) => b.id === CARLOS_BOOKING);
-      if (!carlos || !booking) return;
+      const jhonatan = app.data.clients.find((c) => c.id === DEMO_CLIENT_IDS.jhonatan);
+      const booking = app.data.bookings.find((b) => b.id === JHONATAN_BOOKING);
+      if (!jhonatan || !booking) return;
       if (booking.payment) {
         // Ya se confirmó antes (se volvió a este paso): se repite la animación del último sello.
-        rememberPresentationSeen(carlos.id, carlos.totalWashes - 1);
+        rememberPresentationSeen(jhonatan.id, jhonatan.totalWashes - 1);
         return;
       }
-      rememberPresentationSeen(carlos.id, carlos.totalWashes);
+      rememberPresentationSeen(jhonatan.id, jhonatan.totalWashes);
       app.presentAs('admin');
-      app.confirmPayment(CARLOS_BOOKING, 'pix_brl');
+      app.confirmPayment(JHONATAN_BOOKING, 'pix_brl');
       app.presentAs('cliente');
     },
   },

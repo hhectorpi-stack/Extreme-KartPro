@@ -47,10 +47,15 @@ export function parseAppData(raw: string | null): AppData | null {
   }
 }
 
+/** El cliente de ejemplo se llamaba Carlos: los teléfonos que ya abrieron la demo lo ven con su nombre nuevo. */
+function renameDemoClient(raw: string | null): string | null {
+  return raw && raw.includes('"demoMode":true') ? raw.split('Carlos Mendoza').join('Jhonatan Gonzalez') : raw;
+}
+
 export function loadAppData(): AppData | null {
   try {
     for (const k of LEGACY_KEYS) localStorage.removeItem(k);
-    return parseAppData(localStorage.getItem(STORE_KEY));
+    return parseAppData(renameDemoClient(localStorage.getItem(STORE_KEY)));
   } catch {
     return null;
   }

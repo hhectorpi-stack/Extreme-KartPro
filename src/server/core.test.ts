@@ -10,7 +10,7 @@ import type { AuthSession, ExchangeRates } from '../types';
 import { handle, type Identity, type PushSub, type ServerEnv } from './core';
 import { createMemoryStore } from './memoryStore';
 
-const CARLOS_PHONE = '584145550101'; // como lo entrega Supabase Auth
+const JHONATAN_PHONE = '584145550101'; // como lo entrega Supabase Auth
 const SEED = '0123456789abcdef0123456789abcdef';
 
 type Body = Record<string, unknown>;
@@ -49,7 +49,7 @@ function setup(opts: { sendPush?: ServerEnv['sendPush']; fetchRates?: ServerEnv[
 }
 
 const GUEST: Identity = { kind: 'guest' };
-const CARLOS: Identity = { kind: 'client', phone: CARLOS_PHONE };
+const JHONATAN: Identity = { kind: 'client', phone: JHONATAN_PHONE };
 const staff = (token: string): Identity => ({ kind: 'staffToken', token });
 
 function tomorrow(): string {
@@ -105,14 +105,14 @@ describe('vista según quién pregunta', () => {
 
   it('el cliente con teléfono verificado ve su tarjeta y solo lo suyo', async () => {
     const { call } = setup();
-    const res = await call(CARLOS, { op: 'view' });
+    const res = await call(JHONATAN, { op: 'view' });
     const data = res.data!;
-    expect(res.session).toMatchObject({ loggedIn: true, role: 'cliente', clientId: DEMO_CLIENT_IDS.carlos });
-    expect(data.clients.map((c) => c.id)).toEqual([DEMO_CLIENT_IDS.carlos]);
+    expect(res.session).toMatchObject({ loggedIn: true, role: 'cliente', clientId: DEMO_CLIENT_IDS.jhonatan });
+    expect(data.clients.map((c) => c.id)).toEqual([DEMO_CLIENT_IDS.jhonatan]);
     for (const b of data.bookings) {
-      if (b.clientId !== DEMO_CLIENT_IDS.carlos) expect(b.plate).toBe('');
+      if (b.clientId !== DEMO_CLIENT_IDS.jhonatan) expect(b.plate).toBe('');
     }
-    expect(data.storeOrders.every((o) => o.clientId === DEMO_CLIENT_IDS.carlos)).toBe(true);
+    expect(data.storeOrders.every((o) => o.clientId === DEMO_CLIENT_IDS.jhonatan)).toBe(true);
   });
 
   it('un teléfono nuevo se registra y queda como cliente', async () => {
@@ -134,7 +134,7 @@ describe('vista según quién pregunta', () => {
 describe('comandos', () => {
   it('la reserva del cliente sale con el mismo código en el teléfono y en el servidor', async () => {
     const { call } = setup();
-    const view = await call(CARLOS, { op: 'view' });
+    const view = await call(JHONATAN, { op: 'view' });
 
     // Lo que hace la app al instante, sobre lo que recibió del servidor…
     let local = view.data!;
@@ -149,11 +149,11 @@ describe('comandos', () => {
     expect(mine.ok).toBe(true);
 
     // …y lo que guarda el servidor con la misma semilla.
-    const res = await call(CARLOS, cmd('createBooking', [booking()]));
+    const res = await call(JHONATAN, cmd('createBooking', [booking()]));
     expect(res.result).toMatchObject({ ok: true });
     const saved = res.data!.bookings.find((b) => b.plate === 'AB123CD' && b.date === tomorrow());
     expect(saved?.id).toBe(mine.ok ? mine.booking.id : 'x');
-    expect(saved?.clientId).toBe(DEMO_CLIENT_IDS.carlos);
+    expect(saved?.clientId).toBe(DEMO_CLIENT_IDS.jhonatan);
   });
 
   it('un cliente no puede confirmar pagos ni tocar datos ajenos', async () => {
@@ -161,10 +161,10 @@ describe('comandos', () => {
     const admin = await adminToken(call);
     const unpaid = (await call(staff(admin), { op: 'view' })).data!.bookings.find((b) => !b.payment && b.totalBrl > 0)!;
     const before = mem.version;
-    const res = await call(CARLOS, cmd('confirmPayment', [unpaid.id, 'pix_brl']));
+    const res = await call(JHONATAN, cmd('confirmPayment', [unpaid.id, 'pix_brl']));
     expect(res.result).toMatchObject({ ok: false });
     expect(mem.version).toBe(before);
-    const rename = await call(CARLOS, cmd('updateClient', [DEMO_CLIENT_IDS.carlos, { name: 'Hacker' }]));
+    const rename = await call(JHONATAN, cmd('updateClient', [DEMO_CLIENT_IDS.jhonatan, { name: 'Hacker' }]));
     expect(rename.result).toMatchObject({ ok: false });
   });
 
@@ -172,21 +172,21 @@ describe('comandos', () => {
     const { call, broadcasts } = setup();
     const admin = await adminToken(call);
     const data = (await call(staff(admin), { op: 'view' })).data!;
-    const unpaid = data.bookings.find((b) => b.clientId === DEMO_CLIENT_IDS.carlos && !b.payment && b.totalBrl > 0)!;
-    const stamps = data.clients.find((c) => c.id === DEMO_CLIENT_IDS.carlos)!.stamps;
+    const unpaid = data.bookings.find((b) => b.clientId === DEMO_CLIENT_IDS.jhonatan && !b.payment && b.totalBrl > 0)!;
+    const stamps = data.clients.find((c) => c.id === DEMO_CLIENT_IDS.jhonatan)!.stamps;
 
     const body = cmd('confirmPayment', [unpaid.id, 'efectivo_brl']);
     const first = await call(staff(admin), body);
     expect(first.result).toMatchObject({ ok: true, stampAwarded: true });
     const second = await call(staff(admin), body);
     expect(second.duplicate).toBe(true);
-    const carlos = second.data!.clients.find((c) => c.id === DEMO_CLIENT_IDS.carlos)!;
-    expect(carlos.stamps).toBe((stamps + 1) % 10);
+    const jhonatan = second.data!.clients.find((c) => c.id === DEMO_CLIENT_IDS.jhonatan)!;
+    expect(jhonatan.stamps).toBe((stamps + 1) % 10);
     expect(broadcasts.length).toBeGreaterThan(0);
 
     // El cliente lo ve en su tarjeta.
-    const mine = await call(CARLOS, { op: 'view' });
-    expect(mine.data!.clients[0].totalWashes).toBe(carlos.totalWashes);
+    const mine = await call(JHONATAN, { op: 'view' });
+    expect(mine.data!.clients[0].totalWashes).toBe(jhonatan.totalWashes);
   });
 
   it('si otro teléfono guardó en el medio, vuelve a aplicar sobre lo último', async () => {
@@ -214,11 +214,11 @@ describe('comandos', () => {
     const admin = await adminToken(call);
     const all = (await call(staff(admin), { op: 'view' })).data!.messages.filter((m) => m.audience === 'all' && !m.read);
     expect(all.length).toBeGreaterThan(0);
-    await call(CARLOS, cmd('markAllRead', []));
+    await call(JHONATAN, cmd('markAllRead', []));
     const after = (await call(staff(admin), { op: 'view' })).data!.messages.filter((m) => m.audience === 'all' && !m.read);
     expect(after.length).toBe(all.length);
     // Los suyos sí quedan leídos.
-    const mine = (await call(CARLOS, { op: 'view' })).data!.messages.filter((m) => m.audience === 'client');
+    const mine = (await call(JHONATAN, { op: 'view' })).data!.messages.filter((m) => m.audience === 'client');
     expect(mine.every((m) => m.read)).toBe(true);
   });
 });
@@ -288,7 +288,7 @@ describe('tasas, push y tareas programadas', () => {
     expect((div.rates as ExchangeRates).divisor).toBe(5);
     expect(div.data!.auditLog[0].action).toMatch(/divisor/);
     // Los clientes reciben las mismas tasas.
-    expect(((await call(CARLOS, { op: 'view' })).rates as ExchangeRates).divisor).toBe(5);
+    expect(((await call(JHONATAN, { op: 'view' })).rates as ExchangeRates).divisor).toBe(5);
   });
 
   it('las tasas se actualizan desde las APIs como mucho cada 10 minutos', async () => {
@@ -310,21 +310,21 @@ describe('tasas, push y tareas programadas', () => {
     const { call, mem } = setup({ sendPush });
     const admin = await adminToken(call);
     const keys = { p256dh: 'k', auth: 'a' };
-    await call(CARLOS, { op: 'pushSubscribe', subscription: { endpoint: 'https://push.example/carlos', keys } });
-    await call(CARLOS, { op: 'pushSubscribe', subscription: { endpoint: 'https://push.example/carlos-viejo', keys } });
+    await call(JHONATAN, { op: 'pushSubscribe', subscription: { endpoint: 'https://push.example/jhonatan', keys } });
+    await call(JHONATAN, { op: 'pushSubscribe', subscription: { endpoint: 'https://push.example/jhonatan-viejo', keys } });
     await call(GUEST, { op: 'pushSubscribe', subscription: { endpoint: 'https://push.example/otro', keys } });
     expect((await call(GUEST, { op: 'pushSubscribe', subscription: { endpoint: 'http://inseguro', keys } })).ok).toBe(false);
 
     const data = (await call(staff(admin), { op: 'view' })).data!;
-    const inBay = data.bookings.find((b) => b.clientId === DEMO_CLIENT_IDS.carlos && (b.stage === 'en_lavado' || b.stage === 'secado_detalles'))!;
+    const inBay = data.bookings.find((b) => b.clientId === DEMO_CLIENT_IDS.jhonatan && (b.stage === 'en_lavado' || b.stage === 'secado_detalles'))!;
     const res = await call(staff(admin), cmd('markReady', [inBay.id]));
     expect(res.result).toMatchObject({ ok: true });
 
     const endpoints = sent.map((s) => s.sub.endpoint);
-    expect(endpoints).toContain('https://push.example/carlos');
+    expect(endpoints).toContain('https://push.example/jhonatan');
     expect(endpoints).not.toContain('https://push.example/otro');
     // La suscripción vencida se borra.
-    expect(mem.subs.map((s) => s.endpoint)).not.toContain('https://push.example/carlos-viejo');
+    expect(mem.subs.map((s) => s.endpoint)).not.toContain('https://push.example/jhonatan-viejo');
   });
 
   it('la tarea programada solo corre con su clave', async () => {
@@ -338,7 +338,7 @@ describe('tasas, push y tareas programadas', () => {
     const admin = await adminToken(call);
     const mine = (await call(staff(admin), { op: 'view' })).data!;
     const data = { ...mine, clients: mine.clients.slice(0, 1) };
-    expect((await call(CARLOS, { op: 'importData', data, confirm: 'REEMPLAZAR' })).ok).toBe(false);
+    expect((await call(JHONATAN, { op: 'importData', data, confirm: 'REEMPLAZAR' })).ok).toBe(false);
     expect((await call(staff(admin), { op: 'importData', data })).ok).toBe(false);
     const res = await call(staff(admin), { op: 'importData', data, confirm: 'REEMPLAZAR' });
     expect(res.ok, res.error).toBe(true);

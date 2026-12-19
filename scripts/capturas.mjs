@@ -24,7 +24,7 @@ const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 const staff = (role, name) => ({ loggedIn: true, name, contact: '', role, clientId: null });
 const SESSIONS = {
   invitado: { loggedIn: false, name: 'Invitado', contact: '', role: 'cliente', clientId: null },
-  cliente: null, // se arma con el ID real de Carlos en los datos demo
+  cliente: null, // se arma con el ID real de Jhonatan en los datos demo
   operador: staff('operador', 'Luis (Operador)'),
   gerente: staff('gerente', 'Andrea (Gerente)'),
   admin: staff('admin', 'Administrador'),
@@ -83,17 +83,17 @@ async function open(page, { view = 'invitado', screen, overlays = false, seen = 
   await page.evaluate(
     ({ STORE_KEY, SEEN_KEY, sessions, view, overlays, seen, demoOverlays, rewards }) => {
       const data = JSON.parse(localStorage.getItem(STORE_KEY));
-      const carlos = data.clients.find((c) => c.name === 'Carlos Mendoza');
+      const jhonatan = data.clients.find((c) => c.name === 'Jhonatan Gonzalez');
       data.session =
         view === 'cliente'
-          ? { loggedIn: true, name: carlos.name, contact: carlos.phone, role: 'cliente', clientId: carlos.id }
+          ? { loggedIn: true, name: jhonatan.name, contact: jhonatan.phone, role: 'cliente', clientId: jhonatan.id }
           : sessions[view];
       data.overlays = overlays ? demoOverlays : [];
       data.features = { ...(data.features ?? {}), rewards };
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
       // Tarjeta ya vista (sin animación de entrada) o con el último sello por caer.
-      const washes = seen === 'all' ? carlos.totalWashes : carlos.totalWashes - 1;
-      localStorage.setItem(SEEN_KEY, JSON.stringify({ [carlos.id]: washes }));
+      const washes = seen === 'all' ? jhonatan.totalWashes : jhonatan.totalWashes - 1;
+      localStorage.setItem(SEEN_KEY, JSON.stringify({ [jhonatan.id]: washes }));
       localStorage.removeItem('ekp_overlays_closed_v1');
       localStorage.setItem('ekp_notif_toast_closed_v1', '1');
     },

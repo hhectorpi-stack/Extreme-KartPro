@@ -15,7 +15,7 @@ const ADMIN = staff('admin', 'Admin');
 const DEV = staff('developer', 'Dev');
 const GERENTE = staff('gerente', 'Gerente');
 const OPERADOR = staff('operador', 'Operador');
-const CARLOS: AuthSession = { loggedIn: true, name: 'Carlos Mendoza', contact: '', role: 'cliente', clientId: DEMO_CLIENT_IDS.carlos };
+const JHONATAN: AuthSession = { loggedIn: true, name: 'Jhonatan Gonzalez', contact: '', role: 'cliente', clientId: DEMO_CLIENT_IDS.jhonatan };
 const GUEST: AuthSession = { loggedIn: false, name: 'Invitado', contact: '', role: 'cliente', clientId: null };
 
 /** La app real en miniatura: mismo reductor y mismas acciones, sin React ni localStorage. */
@@ -74,41 +74,41 @@ afterEach(() => {
 describe('sellos: solo el administrador, al confirmar el pago', () => {
   it('nadie más puede confirmar el pago ni sumar sellos', () => {
     const h = setup(ADMIN);
-    const carlos = DEMO_CLIENT_IDS.carlos;
-    const unpaid = h.state.bookings.find((b) => b.clientId === carlos && !b.payment && b.totalBrl > 0);
+    const jhonatan = DEMO_CLIENT_IDS.jhonatan;
+    const unpaid = h.state.bookings.find((b) => b.clientId === jhonatan && !b.payment && b.totalBrl > 0);
     expect(unpaid).toBeDefined();
-    const before = h.client(carlos);
+    const before = h.client(jhonatan);
 
-    for (const s of [DEV, GERENTE, OPERADOR, CARLOS, GUEST]) {
+    for (const s of [DEV, GERENTE, OPERADOR, JHONATAN, GUEST]) {
       h.as(s);
       expect(h.actions.confirmPayment(unpaid!.id, 'pix_brl').ok).toBe(false);
     }
-    expect(h.client(carlos).stamps).toBe(before.stamps);
+    expect(h.client(jhonatan).stamps).toBe(before.stamps);
 
     h.as(ADMIN);
     const cashBefore = h.state.cashTransactions.length;
     const res = h.actions.confirmPayment(unpaid!.id, 'efectivo_brl');
     expect(res).toMatchObject({ ok: true, stampAwarded: true, completedCard: false });
-    expect(h.client(carlos).stamps).toBe(before.stamps + 1);
-    expect(h.client(carlos).totalWashes).toBe(before.totalWashes + 1);
+    expect(h.client(jhonatan).stamps).toBe(before.stamps + 1);
+    expect(h.client(jhonatan).totalWashes).toBe(before.totalWashes + 1);
     expect(h.state.cashTransactions).toHaveLength(cashBefore + 1);
     expect(h.state.cashTransactions[0]).toMatchObject({ refId: unpaid!.id, amountBrl: unpaid!.totalBrl, paymentMethod: 'efectivo_brl' });
 
     // Confirmar dos veces no da dos sellos.
     expect(h.actions.confirmPayment(unpaid!.id, 'efectivo_brl').ok).toBe(false);
-    expect(h.client(carlos).stamps).toBe(before.stamps + 1);
+    expect(h.client(jhonatan).stamps).toBe(before.stamps + 1);
   });
 
   it('una acción forjada (rol falso o cliente directo) no pasa el reductor', () => {
-    const h = setup(CARLOS);
-    const unpaid = h.state.bookings.find((b) => b.clientId === CARLOS.clientId && !b.payment)!;
+    const h = setup(JHONATAN);
+    const unpaid = h.state.bookings.find((b) => b.clientId === JHONATAN.clientId && !b.payment)!;
     const meta = { id: 'forjada', now: new Date().toISOString(), today: TODAY };
     const fakeAdmin: AppAction = {
       type: 'payment/confirmBooking',
       payload: { bookingId: unpaid.id, method: 'pix_brl' },
       meta: { ...meta, actor: { name: 'Hacker', role: 'admin', clientId: null } },
     };
-    const asClient: AppAction = { ...fakeAdmin, meta: { ...meta, actor: { name: CARLOS.name, role: 'cliente', clientId: CARLOS.clientId } } };
+    const asClient: AppAction = { ...fakeAdmin, meta: { ...meta, actor: { name: JHONATAN.name, role: 'cliente', clientId: JHONATAN.clientId } } };
     expect(h.dispatch(fakeAdmin)).toBe(false);
     expect(h.dispatch(asClient)).toBe(false);
     expect(h.state.bookings.find((b) => b.id === unpaid.id)?.payment).toBeUndefined();
@@ -135,21 +135,21 @@ describe('reservas', () => {
       h.actions.addCoupon({ code: 'TEST10', description: '', discountType: 'percent', value: 10, serviceScope: 'all', maxUses: 5, expiresAt: '2026-12-31' }).ok
     ).toBe(true);
 
-    h.as(CARLOS);
+    h.as(JHONATAN);
     const cashBefore = h.state.cashTransactions.length;
     const res = h.actions.createBooking(bookingInput({ couponCode: 'test10' }));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.booking.pricing.birthdayPercent).toBe(15); // Carlos cumple hoy en los datos demo
+    expect(res.booking.pricing.birthdayPercent).toBe(15); // Jhonatan cumple hoy en los datos demo
     expect(res.booking.pricing.couponDiscountBrl).toBeGreaterThan(0);
     expect(h.state.cashTransactions).toHaveLength(cashBefore);
     expect(h.state.dynamicCoupons.find((c) => c.code === 'TEST10')?.usedCount).toBe(1);
-    expect(h.client(CARLOS.clientId!).birthdayDiscountUsedYear).toBe(2026);
+    expect(h.client(JHONATAN.clientId!).birthdayDiscountUsedYear).toBe(2026);
 
     expect(h.actions.cancelBooking(res.booking.id).ok).toBe(true);
     expect(h.state.bookings.some((b) => b.id === res.booking.id)).toBe(false);
     expect(h.state.dynamicCoupons.find((c) => c.code === 'TEST10')?.usedCount).toBe(0);
-    expect(h.client(CARLOS.clientId!).birthdayDiscountUsedYear).toBeUndefined();
+    expect(h.client(JHONATAN.clientId!).birthdayDiscountUsedYear).toBeUndefined();
   });
 
   it('cancelar devuelve el lavado gratis usado', () => {
@@ -165,15 +165,15 @@ describe('reservas', () => {
   });
 
   it('no deja reservar un horario que ya pasó', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const res = h.actions.createBooking(bookingInput({ timeSlot: '08:45' }));
     expect(res).toMatchObject({ ok: false });
   });
 
   it('un cliente no cancela reservas ajenas ni las que ya empezaron', () => {
-    const h = setup(CARLOS);
-    const other = h.state.bookings.find((b) => b.clientId !== CARLOS.clientId && !b.payment)!;
-    const ownStarted = h.state.bookings.find((b) => b.clientId === CARLOS.clientId && b.stage !== 'en_espera' && !b.payment)!;
+    const h = setup(JHONATAN);
+    const other = h.state.bookings.find((b) => b.clientId !== JHONATAN.clientId && !b.payment)!;
+    const ownStarted = h.state.bookings.find((b) => b.clientId === JHONATAN.clientId && b.stage !== 'en_espera' && !b.payment)!;
     expect(h.actions.cancelBooking(other.id).ok).toBe(false);
     expect(h.actions.cancelBooking(ownStarted.id).ok).toBe(false);
   });
@@ -181,12 +181,12 @@ describe('reservas', () => {
 
 describe('privacidad', () => {
   it('un cliente solo ve sus reservas, pedidos y mensajes', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const s = h.state;
-    expect(bookingsForViewer(s.bookings, CARLOS).every((b) => b.clientId === CARLOS.clientId)).toBe(true);
-    expect(ordersForViewer(s.storeOrders, CARLOS).every((o) => o.clientId === CARLOS.clientId)).toBe(true);
+    expect(bookingsForViewer(s.bookings, JHONATAN).every((b) => b.clientId === JHONATAN.clientId)).toBe(true);
+    expect(ordersForViewer(s.storeOrders, JHONATAN).every((o) => o.clientId === JHONATAN.clientId)).toBe(true);
     expect(
-      visibleMessages(s.messages, CARLOS).every((m) => m.audience === 'all' || (m.audience === 'client' && m.clientId === CARLOS.clientId))
+      visibleMessages(s.messages, JHONATAN).every((m) => m.audience === 'all' || (m.audience === 'client' && m.clientId === JHONATAN.clientId))
     ).toBe(true);
     expect(bookingsForViewer(s.bookings, GUEST)).toHaveLength(0);
   });
@@ -194,7 +194,7 @@ describe('privacidad', () => {
 
 describe('tienda y caja', () => {
   it('el pedido de un cliente aparta stock sin cobrar; cancelarlo lo devuelve', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const product = h.state.products.find((p) => p.active && p.stock > 1)!;
     const cashBefore = h.state.cashTransactions.length;
     const res = h.actions.checkout([{ productId: product.id, qty: 1 }]);
@@ -209,7 +209,7 @@ describe('tienda y caja', () => {
   });
 
   it('no se vende más de lo que hay en stock', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const product = h.state.products.find((p) => p.active && p.stock > 0)!;
     expect(h.actions.checkout([{ productId: product.id, qty: product.stock + 1 }]).ok).toBe(false);
   });
@@ -257,7 +257,7 @@ describe('avisos emergentes', () => {
 
   it('solo admin y desarrollador publican, y como máximo 3 a la vez', () => {
     const h = setup(ADMIN);
-    for (const s of [GERENTE, OPERADOR, CARLOS, GUEST]) {
+    for (const s of [GERENTE, OPERADOR, JHONATAN, GUEST]) {
       h.as(s);
       expect(h.actions.addOverlay(texto('No debería')).ok).toBe(false);
     }
@@ -282,7 +282,7 @@ describe('avisos emergentes', () => {
   });
 
   it('un aviso forjado no pasa el reductor aunque se salte las acciones', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const built = buildOverlay(texto('Forjado'), { id: 'ov-forjado', now: new Date().toISOString(), by: 'Hacker' });
     expect(built.ok).toBe(true);
     if (!built.ok) return;
@@ -321,7 +321,7 @@ describe('premios: interruptor del panel', () => {
     expect(h.state.features.rewards).toBe(false);
     expect(allowedScreens(ROLE_CONFIGS.cliente, h.state.features).has('fidelidad')).toBe(false);
 
-    for (const s of [GERENTE, OPERADOR, CARLOS, GUEST]) {
+    for (const s of [GERENTE, OPERADOR, JHONATAN, GUEST]) {
       h.as(s);
       expect(h.actions.setRewardsEnabled(true).ok).toBe(false);
     }
@@ -343,7 +343,7 @@ describe('premios: interruptor del panel', () => {
   });
 
   it('una acción forjada no los enciende', () => {
-    const h = setup(CARLOS);
+    const h = setup(JHONATAN);
     const meta = { id: 'forjada', now: new Date().toISOString(), today: TODAY, actor: { name: 'Hacker', role: 'gerente' as const, clientId: null } };
     expect(h.dispatch({ type: 'features/setRewards', payload: { enabled: true }, meta })).toBe(false);
     expect(h.state.features.rewards).toBe(false);
@@ -376,8 +376,8 @@ describe('roles y navegación', () => {
 
 describe('pago en caja', () => {
   it('el cliente reserva sin elegir método y el admin lo indica al cobrar', () => {
-    const h = setup(CARLOS);
-    const res = h.actions.createBooking(bookingInput({ clientId: DEMO_CLIENT_IDS.carlos, paymentMethod: undefined }));
+    const h = setup(JHONATAN);
+    const res = h.actions.createBooking(bookingInput({ clientId: DEMO_CLIENT_IDS.jhonatan, paymentMethod: undefined }));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.booking.paymentMethod).toBeUndefined();

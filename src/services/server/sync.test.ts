@@ -7,7 +7,7 @@ import { OfflineError, toE164, type ApiReply, type Json } from './api';
 import { applyCommand, replayPending, type PendingCommand } from './replay';
 import { OUTBOX_KEY, createServerSync, type ServerView, type SyncHandlers } from './sync';
 
-const CARLOS: Identity = { kind: 'client', phone: '584145550101' };
+const JHONATAN: Identity = { kind: 'client', phone: '584145550101' };
 
 function tomorrow(): string {
   const d = new Date();
@@ -32,7 +32,7 @@ const booking = (patch: Partial<BookingFormInput> = {}): BookingFormInput => ({
 });
 
 /** Servidor real (núcleo + almacenamiento en memoria) visto como lo ve el teléfono. */
-function server(identity: Identity = CARLOS) {
+function server(identity: Identity = JHONATAN) {
   const mem = createMemoryStore();
   const env: ServerEnv = { store: mem.store, now: () => new Date(), fetchRates: async () => ({}) };
   let offline = false;
@@ -101,7 +101,7 @@ const SEED = 'fedcba9876543210fedcba9876543210';
 describe('sincronización con el servidor', () => {
   it('la reserva hecha sin esperar al servidor queda igual en el servidor (mismo código)', async () => {
     const srv = server();
-    const reg = await srv.call({ op: 'registerClient', name: 'Carlos Mendoza', plate: 'AB123CD' });
+    const reg = await srv.call({ op: 'registerClient', name: 'Jhonatan Gonzalez', plate: 'AB123CD' });
     expect(reg.body.ok).toBe(true);
     const start = reg.body as unknown as ServerView;
 
@@ -125,7 +125,7 @@ describe('sincronización con el servidor', () => {
 
   it('sin red guarda la cola, reintenta con espera y envía al volver la señal', async () => {
     const srv = server();
-    await srv.call({ op: 'registerClient', name: 'Carlos Mendoza' });
+    await srv.call({ op: 'registerClient', name: 'Jhonatan Gonzalez' });
     const storage = memoryStorage();
     const timers = manualTimers();
     const statuses: boolean[] = [];
@@ -157,7 +157,7 @@ describe('sincronización con el servidor', () => {
 
   it('si la respuesta se perdió, reenviar no duplica (el servidor recuerda el comando)', async () => {
     const srv = server();
-    const reg = await srv.call({ op: 'registerClient', name: 'Carlos Mendoza' });
+    const reg = await srv.call({ op: 'registerClient', name: 'Jhonatan Gonzalez' });
     const clientId = (reg.body as unknown as ServerView).session.clientId;
     const cmd: PendingCommand = { id: 'c-3', name: 'createBooking', args: [booking({ clientId, timeSlot: '15:00' })], seed: SEED };
     await srv.call({ op: 'command', ...cmd }); // llegó, pero el teléfono no recibió la respuesta
@@ -252,7 +252,7 @@ describe('sincronización con el servidor', () => {
 
   it('los cambios en camino se ven encima de la vista del servidor', async () => {
     const srv = server();
-    const reg = await srv.call({ op: 'registerClient', name: 'Carlos Mendoza' });
+    const reg = await srv.call({ op: 'registerClient', name: 'Jhonatan Gonzalez' });
     const view = reg.body as unknown as ServerView;
     const pending: PendingCommand[] = [{ id: 'p', name: 'sendChat', args: ['¿Tienen cera?'], seed: SEED }];
     const shown = replayPending({ ...view.data, session: view.session }, view.rates, pending);

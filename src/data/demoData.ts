@@ -223,7 +223,7 @@ export const DEMO_SERVICES_20: ServiceItem[] = [
 
 /** IDs de miembro de los clientes demo (con su letra de control). */
 export const DEMO_CLIENT_IDS = {
-  carlos: makeClientId('2408'),
+  jhonatan: makeClientId('2408'),
   rafael: makeClientId('7315'),
   maria: makeClientId('5162'),
   diego: makeClientId('8840'),
@@ -313,8 +313,8 @@ export function createDemoData(now: Date = new Date()): BusinessData {
 
   const clients: ClientRecord[] = [
     {
-      id: ids.carlos,
-      name: 'Carlos Mendoza',
+      id: ids.jhonatan,
+      name: 'Jhonatan Gonzalez',
       phone: '+58 414 555 0101',
       plate: 'AB123CD',
       vehicleType: 'sedan',
@@ -435,7 +435,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
   const bookings: Booking[] = [
     demoBooking({
       id: 'RSV-C7K2M9',
-      client: byId(ids.carlos),
+      client: byId(ids.jhonatan),
       serviceId: 'srv-02',
       addonIds: ['addon-cera'],
       vehicleType: 'sedan',
@@ -498,8 +498,8 @@ export function createDemoData(now: Date = new Date()): BusinessData {
   const storeOrders: StoreOrder[] = [
     {
       id: 'TDA-K8P2QX',
-      clientId: ids.carlos,
-      customerName: 'Carlos Mendoza',
+      clientId: ids.jhonatan,
+      customerName: 'Jhonatan Gonzalez',
       items: [
         { productId: 'st-aroma-black', name: 'Aromatizante Black Ice', qty: 1, priceBrl: 18 },
         { productId: 'st-agua-gas', name: 'Agua Mineral / Energética', qty: 1, priceBrl: 10 },
@@ -596,7 +596,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
       read: false,
       sender: 'sistema',
       audience: 'client',
-      clientId: ids.carlos,
+      clientId: ids.jhonatan,
       bookingId: 'RSV-C7K2M9',
     },
     {
@@ -608,7 +608,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
       read: true,
       sender: 'sistema',
       audience: 'client',
-      clientId: ids.carlos,
+      clientId: ids.jhonatan,
     },
     {
       id: 'demo-msg-3',
@@ -619,7 +619,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
       read: true,
       sender: 'sistema',
       audience: 'client',
-      clientId: ids.carlos,
+      clientId: ids.jhonatan,
     },
     {
       id: 'demo-msg-4',
@@ -637,7 +637,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
       id: 'demo-msg-5',
       category: 'tienda',
       title: 'Nuevo pedido TDA-K8P2QX',
-      body: 'Carlos Mendoza: 1× Aromatizante Black Ice, 1× Agua Mineral / Energética · R$ 28,00. Pendiente de cobro.',
+      body: 'Jhonatan Gonzalez: 1× Aromatizante Black Ice, 1× Agua Mineral / Energética · R$ 28,00. Pendiente de cobro.',
       timestamp: ago(12),
       read: false,
       sender: 'sistema',
@@ -753,7 +753,7 @@ export function createDemoData(now: Date = new Date()): BusinessData {
       {
         id: 'demo-rw-1',
         code: 'PRM-7Q4KZD',
-        clientId: ids.carlos,
+        clientId: ids.jhonatan,
         rewardId: 'rw-aromatizante',
         rewardTitle: 'Aromatizante Extreme Pro',
         redeemedAt: ago(60 * 24),
@@ -810,17 +810,17 @@ export function createCleanBusinessData(): BusinessData {
   };
 }
 
-/** Primer arranque: modo demo con la sesión de Carlos para ver la tarjeta al abrir. */
+/** Primer arranque: modo demo con la sesión de Jhonatan para ver la tarjeta al abrir. */
 export function createInitialAppData(now: Date = new Date()): AppData {
   return {
     version: DATA_VERSION,
     demoMode: true,
     session: {
       loggedIn: true,
-      name: 'Carlos Mendoza',
+      name: 'Jhonatan Gonzalez',
       contact: '+58 414 555 0101',
       role: 'cliente',
-      clientId: DEMO_CLIENT_IDS.carlos,
+      clientId: DEMO_CLIENT_IDS.jhonatan,
     },
     displayCurrency: 'BRL',
     ...createDemoData(now),

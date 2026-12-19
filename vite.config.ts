@@ -41,6 +41,6 @@ export default defineConfig({
   test: {
     // Las pruebas corren sin servidor aunque exista un .env.local con Supabase;
     // las del modo servidor lo encienden ellas mismas (App.server.test.tsx).
-    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_PUBLIC_DEMO: '' },
   },
 });

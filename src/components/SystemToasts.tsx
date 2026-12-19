@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { CloudOff, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../context/app-context';
+import { useAdminInvite } from '../hooks/useAdminInvite';
 import { isInstalledApp } from '../lib/install';
 import { applyUpdate, subscribeToUpdates } from '../services/swUpdate';
-import { IconBell } from './icons/PremiumIcons';
+import { IconBell, IconPanel } from './icons/PremiumIcons';
 
 const NOTIF_TOAST_KEY = 'ekp_notif_toast_closed_v1';
 
@@ -45,6 +46,7 @@ const Toast: React.FC<{ icon: React.ReactNode; title: string; body: string; acti
  * - Activar notificaciones: solo en la app instalada (PWA o Android) y una sola vez.
  *   En Android el navegador lo convierte en el permiso de notificaciones del sistema.
  * - Hay una versión nueva: botón «Actualizar».
+ * - Demo pública: a los 4 minutos de uso, invitación a ver el panel administrativo.
  */
 export const SystemToasts: React.FC = () => {
   const { session, pushPermission, enablePush, presentation, serverNotice, dismissServerNotice } = useApp();
@@ -52,6 +54,7 @@ export const SystemToasts: React.FC = () => {
   const [updateLater, setUpdateLater] = useState(false);
   const [notifClosed, setNotifClosed] = useState(readClosed);
   const [installed] = useState(isInstalledApp);
+  const invite = useAdminInvite();
 
   useEffect(() => subscribeToUpdates(setUpdateReady), []);
 
@@ -74,7 +77,7 @@ export const SystemToasts: React.FC = () => {
   const showUpdate = updateReady && !updateLater && !presentation;
   const showNotif = installed && session.loggedIn && pushPermission === 'default' && !notifClosed && !presentation;
   const showServer = !!serverNotice && !presentation;
-  if (!showUpdate && !showNotif && !showServer) return null;
+  if (!showUpdate && !showNotif && !showServer && !invite.show) return null;
 
   return (
     <div className="absolute inset-x-3 bottom-[calc(5.4rem+var(--safe-bottom))] z-40 space-y-2 pointer-events-none">
@@ -95,6 +98,16 @@ export const SystemToasts: React.FC = () => {
           action="Actualizar"
           onAction={applyUpdate}
           onClose={() => setUpdateLater(true)}
+        />
+      )}
+      {invite.show && (
+        <Toast
+          icon={<IconPanel className="w-[18px] h-[18px]" />}
+          title="¿Te gustaría explorar el panel administrativo?"
+          body="Entra con una cuenta de administrador de prueba."
+          action="Explorar"
+          onAction={invite.accept}
+          onClose={invite.dismiss}
         />
       )}
       {showNotif && (
