@@ -104,7 +104,8 @@ body,
   position: relative;
   aspect-ratio: 1.586;
   width: 100%;
-  border-radius: 4.6cqw;
+  /* En %, no en cqw: aquí cqw mediría la ventana (un contenedor no se mide a sí mismo). 7.3 = 4.6 × 1.586. */
+  border-radius: 4.6% / 7.3%;
   overflow: hidden;
   isolation: isolate;
   color: #f4f4f5;
