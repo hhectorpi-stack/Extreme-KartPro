@@ -1,0 +1,18 @@
+{
+  "name": "Extreme Kart Pro — Autolavado",
+  "short_name": "Extreme Kart",
+  "description": "App oficial de Autolavado Extreme Kart Pro. De la mano de Dios. Reservas, tarjeta de sellos, premios y avisos de tu vehículo.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "lang": "es",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "categories": ["lifestyle", "business"]
+}
