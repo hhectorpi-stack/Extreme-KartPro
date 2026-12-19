@@ -12,6 +12,7 @@ import { round2 } from '../lib/pricing';
 import { formatBrl } from '../services/currencyService';
 import { ordersForViewer } from '../state/selectors';
 import type { PaymentMethod, StoreOrder, StoreProduct } from '../types';
+import { assetUrl } from '../lib/assetUrl';
 
 const STATUS_STYLE: Record<StoreOrder['status'], string> = {
   pendiente: 'text-amber-300',
@@ -368,7 +369,7 @@ export const StoreScreen: React.FC = () => {
                   >
                     {prod.image ? (
                       <div className="h-24 w-full bg-black relative overflow-hidden">
-                        <img src={prod.image} alt="" className="w-full h-full object-cover" />
+                        <img src={assetUrl(prod.image)} alt="" className="w-full h-full object-cover" />
                         {prod.badge && (
                           <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-red-500/40 text-[10.5px] font-bold uppercase text-red-300">
                             {prod.badge}

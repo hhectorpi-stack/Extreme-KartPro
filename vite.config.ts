@@ -31,6 +31,8 @@ function serviceWorkerBuildId(): Plugin {
 }
 
 export default defineConfig({
+  // Rutas relativas: el mismo build sirve en la raíz de un dominio o en una carpeta (GitHub Pages).
+  base: './',
   plugins: [react(), tailwindcss(), serviceWorkerBuildId()],
   server: {
     port: 5173,

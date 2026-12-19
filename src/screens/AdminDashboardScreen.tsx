@@ -288,7 +288,7 @@ export const AdminDashboardScreen: React.FC = () => {
     ...(can('canManageDebts') && debtors.length > 0 ? [{ text: `${n(debtors.length, 'moroso', 'morosos')} · ${formatBrl(totalDebtBrl)}`, tone: 'bg-red-500' }] : []),
     ...(can('canDispatchStore') ? [{ text: `${n(pendingOrders, 'pedido', 'pedidos')} de tienda`, tone: 'bg-amber-400' }] : []),
     ...(can('canManageClients') && birthdays > 0 ? [{ text: `${birthdays} cumpleaños hoy`, tone: 'bg-pink-400' }] : []),
-    ...(can('canViewRates') ? [{ text: `USDT ${getActiveUsdtBrlRate(rates).toFixed(2)} R$`, tone: 'bg-zinc-300' }] : []),
+    ...(can('canViewRates') ? [{ text: `Dólar BRL: R$ ${getActiveUsdtBrlRate(rates).toFixed(2)}`, tone: 'bg-zinc-300' }] : []),
   ];
 
   const operacion: ModuleRow[] = [
@@ -310,7 +310,7 @@ export const AdminDashboardScreen: React.FC = () => {
       ? [{ id: 'operaciones', title: can('canManageCash') ? 'Caja, cupones y turnos' : 'Asistencia', status: can('canManageCash') ? `Caja ${formatBrl(cash.totalBrl)} · ${n(cash.count, 'movimiento', 'movimientos')} · cupones, turnos y alertas` : 'Entrada y salida del personal', icon: IconWallet, tone: 'emerald' as Tone, open: go('operaciones') }]
       : []),
     ...(has('clientes') ? [{ id: 'clientes', title: 'Clientes', status: `${n(clients.length, 'cliente', 'clientes')} · ${n(debtors.length, 'moroso', 'morosos')}${birthdays ? ` · ${birthdays} cumpleaños hoy` : ''}`, icon: IconUsers, tone: 'sky' as Tone, open: go('clientes') }] : []),
-    ...(has('tasas') ? [{ id: 'tasas', title: 'Tasas del día', status: `USDT ${getActiveUsdtBrlRate(rates).toFixed(4)} R$ · Factor Bs. ÷ ${rates.divisor} · ${rates.isLiveBrl && rates.isLiveVes ? 'en vivo' : 'respaldo guardado'}`, icon: IconTrend, tone: 'red' as Tone, open: go('tasas') }] : []),
+    ...(has('tasas') ? [{ id: 'tasas', title: 'Tasas del día', status: `Dólar BRL: R$ ${getActiveUsdtBrlRate(rates).toFixed(4)} · Factor Bs. ÷ ${rates.divisor} · ${rates.isLiveBrl && rates.isLiveVes ? 'en vivo' : 'respaldo guardado'}`, icon: IconTrend, tone: 'red' as Tone, open: go('tasas') }] : []),
     ...(has('servicios') && can('canEditServices') ? [{ id: 'servicios', title: 'Servicios y precios', status: `${data.services.length} servicios en el menú`, icon: IconDrop, tone: 'zinc' as Tone, open: go('servicios') }] : []),
   ];
 

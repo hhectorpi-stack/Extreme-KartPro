@@ -2,6 +2,8 @@
 //
 // Usa su API compatible con OpenAI: POST /v1/audio/speech (puerto 3900). Si VoiceStudio no
 // está corriendo, lo arranca en segundo plano con su comando `voicestudio` y lo apaga al terminar.
+// Motor por defecto: Supertonic 3 (español, en CPU). Su licencia OpenRAIL-M no prohíbe el uso
+// comercial, pero exige avisar que la voz es generada por máquina (lo dice la última escena).
 // Cada frase se guarda en Video/voz/ y solo se vuelve a generar si cambia el texto o la voz.
 //
 // Variables: VOICESTUDIO_URL (por defecto http://127.0.0.1:3900), OMNIVOICE_API_KEY (si el
@@ -13,8 +15,22 @@ import { join } from 'node:path';
 
 const URL_BASE = (process.env.VOICESTUDIO_URL || 'http://127.0.0.1:3900').replace(/\/$/, '');
 
-/** Voz diseñada por atributos de OmniVoice (sin muestra de audio). */
-export const DEFAULT_DESIGN = 'male, young adult, low pitch';
+/** Voz de Supertonic 3: M1, M3, M4, M5 (masculinas) o F3, F4, F5 (femeninas). */
+export const DEFAULT_VOICE = 'M5';
+/** Ritmo de anuncio: más rápido que una lectura normal. */
+export const DEFAULT_SPEED = 1.3;
+/** Quita el silencio de los bordes y deja las pausas internas en 0,16 s. */
+const TRIM = 'silenceremove=start_periods=1:start_threshold=-50dB:stop_periods=-1:stop_duration=0.16:stop_silence=0.16:stop_threshold=-50dB';
+
+/**
+ * Qué motor y qué voz pedir. Una voz de Supertonic usa ese motor; unos atributos («male, low pitch»)
+ * o un perfil guardado usan el motor activo de VoiceStudio (OmniVoice: solo uso no comercial).
+ */
+function voiceRequest({ voice, profile }) {
+  if (profile) return { model: 'tts-1', voice: profile, seed: 7 };
+  if (/^[MF]\d$/i.test(voice)) return { model: 'supertonic3', voice: voice.toUpperCase(), num_step: 12 };
+  return { model: 'tts-1', voice: 'default', instruct: voice, seed: 7 };
+}
 
 function cliPath() {
   const candidates = [
@@ -81,29 +97,28 @@ export function stopVoiceStudio() {
 }
 
 /**
- * Genera (o reutiliza) un WAV por frase. `lines`: [{ n, text }].
- * Opciones: design (atributos de voz), profile (voz guardada en VoiceStudio: nombre o ID), dir.
+ * Genera (o reutiliza) un WAV por frase, sin silencios sobrantes. `lines`: [{ n, text }].
+ * Opciones: voice (voz de Supertonic o atributos), profile (voz guardada en VoiceStudio: nombre o ID), dir, ffmpeg (ruta).
  * Devuelve Map n → { file, ms }.
  */
-export async function synthesize(lines, { design = DEFAULT_DESIGN, profile = null, dir, speed = 1.0 }) {
+export async function synthesize(lines, { voice = DEFAULT_VOICE, profile = null, dir, speed = DEFAULT_SPEED, ffmpeg = 'ffmpeg' }) {
   mkdirSync(dir, { recursive: true });
   const indexFile = join(dir, 'indice.json');
   const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
   const result = new Map();
+  const request = voiceRequest({ voice, profile });
 
   for (const { n, text } of lines) {
-    const key = createHash('sha256').update(JSON.stringify({ text, design, profile, speed })).digest('hex').slice(0, 16);
+    const key = createHash('sha256').update(JSON.stringify({ text, request, speed })).digest('hex').slice(0, 16);
     const file = join(dir, `${String(n).padStart(2, '0')}.wav`);
-    if (index[n] !== key || !existsSync(file)) {
+    const raw = join(dir, `${String(n).padStart(2, '0')}.original.wav`);
+    if (index[n] !== key || !existsSync(raw)) {
       const body = {
-        model: 'tts-1', // el motor activo de VoiceStudio
+        ...request,
         input: text,
-        voice: profile ?? 'default',
         language: 'es',
         response_format: 'wav',
         speed,
-        seed: 7,
-        ...(profile ? {} : { instruct: design }),
       };
       const res = await fetch(`${URL_BASE}/v1/audio/speech`, {
         method: 'POST',
@@ -115,11 +130,13 @@ export async function synthesize(lines, { design = DEFAULT_DESIGN, profile = nul
         const detail = await res.text().catch(() => '');
         throw new Error(`VoiceStudio respondió ${res.status} a la frase ${n}: ${detail.slice(0, 300)}`);
       }
-      writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      writeFileSync(raw, Buffer.from(await res.arrayBuffer()));
       index[n] = key;
       writeFileSync(indexFile, JSON.stringify(index, null, 2));
       console.log(`  ♪ voz ${String(n).padStart(2, '0')}: «${text}»`);
     }
+    const trim = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', raw, '-af', TRIM, '-c:a', 'pcm_s16le', file], { encoding: 'utf8' });
+    if (trim.error || trim.status !== 0) throw new Error(`No pude recortar la frase ${n}: ${trim.error?.message ?? trim.stderr}`);
     result.set(n, { file, ms: wavMs(file) });
   }
   return result;

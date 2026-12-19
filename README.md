@@ -29,7 +29,10 @@ npm run demo:sello   # abre la app con la tarjeta de Carlos y estampa un sello c
                      # (Enter = sellar ya · Ctrl+C = salir · `npm run demo:sello -- 5` = cada 5 s)
 npm run capturas     # con `npm run build` y `npm run preview` corriendo: rehace Capturas/
 npm run video        # video promocional 9:16 con voz (VoiceStudio) y textos: ver Video/guion.md
+npm run pages        # publica la demo en GitHub Pages (rama gh-pages)
 ```
+
+**Demo pública:** <https://hhectorpi-stack.github.io/Extreme-KartPro/>. Va sin servidor: cada teléfono guarda sus propios datos de demostración, así que lo que hace una persona no lo ve otra. El build usa rutas relativas y sirve igual en la raíz de un dominio o en una carpeta.
 
 `Capturas/` tiene cuatro carpetas: `movil` (390×844), `web` (1440×900) y los 20 pasos de la presentación en `presentacion-web` y `presentacion-movil`. El script borra y rehace solo esas cuatro carpetas.
 
@@ -96,7 +99,7 @@ src/
   server/       núcleo del servidor (core.ts): sesión, permisos, comandos, push; sin HTTP ni base de datos
   services/server/  modo servidor de la app: conexión, cola de envíos, réplica optimista, push
 supabase/       migración SQL, función `api` (Deno), tarea programada (setup/cron.sql) y config.jsonc
-scripts/        capturas, demo del sello, video promocional (video.mjs y voz.mjs), build-server.mjs (empaqueta el núcleo) y server-secrets.mjs
+scripts/        capturas, demo del sello, video promocional (video.mjs, voz.mjs y musica.mjs), demo en GitHub Pages (pages.mjs), build-server.mjs (empaqueta el núcleo) y server-secrets.mjs
 Video/          guion del video promocional (el MP4, la portada y las voces se generan y no se suben)
 ```
 

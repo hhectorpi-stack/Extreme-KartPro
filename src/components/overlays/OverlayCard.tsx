@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { IconMegaphone } from '../icons/PremiumIcons';
 import type { AppOverlay } from '../../types';
+import { assetUrl } from '../../lib/assetUrl';
 
 interface Props {
   overlay: AppOverlay;
@@ -54,10 +55,10 @@ export const OverlayCard: React.FC<Props> = ({ overlay, onClose, onOpenLink }) =
         <figure className="rounded-3xl overflow-hidden bg-zinc-950 border border-zinc-700/80 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95),0_0_0_1px_rgba(220,38,38,0.25)]">
           {overlay.link ? (
             <button onClick={onOpenLink} className="block w-full" aria-label={`${overlay.title}. ${overlay.link.label}`}>
-              <img src={overlay.imageSrc} alt="" className="block w-full max-h-[62vh] object-contain bg-black" />
+              <img src={assetUrl(overlay.imageSrc ?? '')} alt="" className="block w-full max-h-[62vh] object-contain bg-black" />
             </button>
           ) : (
-            <img src={overlay.imageSrc} alt={overlay.title} className="block w-full max-h-[62vh] object-contain bg-black" />
+            <img src={assetUrl(overlay.imageSrc ?? '')} alt={overlay.title} className="block w-full max-h-[62vh] object-contain bg-black" />
           )}
           {(overlay.body || overlay.link) && (
             <figcaption className="p-3 space-y-2.5">

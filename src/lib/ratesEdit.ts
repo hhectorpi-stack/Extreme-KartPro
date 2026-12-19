@@ -36,7 +36,7 @@ export function planRatesEdit(
         patch: { venMode: edit.mode, manualVesOverride: null },
         audit: {
           category: 'tasa',
-          action: 'Cambió fuente Dólar API VEN',
+          action: 'Cambió fuente del Dólar VEN',
           target: 'Tasas internas',
           oldValue: prev.venMode === 'oficial' ? 'BCV Oficial' : 'Paralelo',
           newValue: edit.mode === 'oficial' ? 'BCV Oficial' : 'Paralelo',
@@ -63,8 +63,8 @@ export function planRatesEdit(
         patch: { manualVesOverride: next },
         audit: {
           category: 'tasa',
-          action: 'Actualizó tasa Bs./USD manual',
-          target: 'Dólar API VEN',
+          action: 'Actualizó Dólar VEN manual',
+          target: 'Dólar VEN',
           oldValue: prev.manualVesOverride ? `Bs. ${prev.manualVesOverride}` : 'Automático API',
           newValue: next ? `Bs. ${next}` : 'Automático API',
         },
@@ -78,8 +78,8 @@ export function planRatesEdit(
         patch: { manualBrlOverride: next },
         audit: {
           category: 'tasa',
-          action: 'Actualizó tasa BRL/USDT manual',
-          target: 'API BRL/USDT',
+          action: 'Actualizó Dólar BRL manual',
+          target: 'Dólar BRL',
           oldValue: prev.manualBrlOverride ? `R$ ${prev.manualBrlOverride}` : 'Automático API',
           newValue: next ? `R$ ${next}` : 'Automático API',
         },

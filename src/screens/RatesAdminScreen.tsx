@@ -87,7 +87,7 @@ export const RatesAdminScreen: React.FC = () => {
             </span>
           </div>
           <h1 className="font-display font-bold text-[20px] text-white leading-tight mt-0.5">
-            Tasas BRL/USDT & VEN
+            Dólar VEN y Dólar BRL
           </h1>
           <p className="text-[11.5px] text-zinc-400">Última sincronización: {lastSync}</p>
         </div>
@@ -107,7 +107,7 @@ export const RatesAdminScreen: React.FC = () => {
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              USDT / BRL
+              Dólar BRL
             </span>
             {rates.isLiveBrl ? (
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -119,14 +119,14 @@ export const RatesAdminScreen: React.FC = () => {
             R$ {activeUsdtBrl.toFixed(4)}
           </div>
           <div className="text-[10.5px] text-zinc-500 mt-0.5 truncate">
-            {rates.manualBrlOverride ? 'Valor manual' : rates.brlSource}
+            {rates.manualBrlOverride ? 'Valor manual' : rates.isLiveBrl ? 'En vivo' : 'Respaldo guardado'}
           </div>
         </div>
 
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3.5">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              Dólar API VEN
+              Dólar VEN
             </span>
             {rates.isLiveVes ? (
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -140,7 +140,7 @@ export const RatesAdminScreen: React.FC = () => {
           <div className="text-[10.5px] text-zinc-500 mt-0.5 truncate">
             {rates.manualVesOverride
               ? 'Valor manual'
-              : `${rates.vesSource} (${rates.venMode === 'oficial' ? 'BCV' : 'Paralelo'})`}
+              : `${rates.venMode === 'oficial' ? 'BCV' : 'Paralelo'} · ${rates.isLiveVes ? 'en vivo' : 'respaldo guardado'}`}
           </div>
         </div>
       </div>
@@ -181,7 +181,7 @@ export const RatesAdminScreen: React.FC = () => {
           <span className="text-emerald-400 font-bold">{activeVes.toFixed(2)}</span>
         </div>
         <div className="font-mono text-[11px] text-zinc-300 bg-black/50 rounded-xl px-3 py-2 border border-zinc-800">
-          USDT ($) = BRL ÷ <span className="text-emerald-400 font-bold">{activeUsdtBrl.toFixed(4)}</span>
+          $ = BRL ÷ <span className="text-emerald-400 font-bold">{activeUsdtBrl.toFixed(4)}</span>
         </div>
       </div>
 
@@ -206,7 +206,7 @@ export const RatesAdminScreen: React.FC = () => {
             className="rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-[12px] font-bold text-white"
           >
             <option value="BRL">R$ BRL</option>
-            <option value="USD">$ USDT</option>
+            <option value="USD">$ USD</option>
             <option value="VES">Bs. VES</option>
           </select>
         </div>
@@ -216,7 +216,7 @@ export const RatesAdminScreen: React.FC = () => {
             <div className="text-[12px] font-bold text-white mt-0.5 truncate">{formatBrl(conversion.brl)}</div>
           </div>
           <div className="rounded-xl bg-black/45 border border-zinc-800 p-2">
-            <div className="text-[10.5px] text-zinc-500">USDT / USD</div>
+            <div className="text-[10.5px] text-zinc-500">Dólares</div>
             <div className="text-[12px] font-bold text-emerald-400 mt-0.5 truncate">{formatUsd(conversion.usd)}</div>
           </div>
           <div className="rounded-xl bg-black/45 border border-zinc-800 p-2">
@@ -261,7 +261,7 @@ export const RatesAdminScreen: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="rt-ves" className="text-[11px] text-zinc-500 block mb-1">Bs./USD manual</label>
+              <label htmlFor="rt-ves" className="text-[11px] text-zinc-500 block mb-1">Dólar VEN manual (Bs.)</label>
               <input
                 id="rt-ves"
                 type="number"
@@ -273,7 +273,7 @@ export const RatesAdminScreen: React.FC = () => {
               />
             </div>
             <div>
-              <label htmlFor="rt-brl" className="text-[11px] text-zinc-500 block mb-1">BRL/USDT manual</label>
+              <label htmlFor="rt-brl" className="text-[11px] text-zinc-500 block mb-1">Dólar BRL manual (R$)</label>
               <input
                 id="rt-brl"
                 type="number"

@@ -1,8 +1,9 @@
+import { assetUrl } from '../lib/assetUrl';
 import { watchForUpdates } from './swUpdate';
 
 export type PushPermissionState = NotificationPermission | 'unsupported';
 
-const ICON = '/icons/icon-192.png';
+const ICON = assetUrl('/icons/icon-192.png');
 
 export function getPushPermission(): PushPermissionState {
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
@@ -30,7 +31,7 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
       await Promise.all(regs.map((r) => r.unregister()));
       return null;
     }
-    const reg = await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.register(assetUrl('/sw.js'));
     watchForUpdates(reg);
     return reg;
   } catch {

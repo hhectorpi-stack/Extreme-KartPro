@@ -11,6 +11,7 @@ import { formatDateShort, formatDateTime } from '../lib/dates';
 import { STAMPS_PER_CARD, tierProgress } from '../lib/loyalty';
 import { rewardsForClient } from '../state/selectors';
 import type { ClientRecord } from '../types';
+import { assetUrl } from '../lib/assetUrl';
 
 const RewardsCatalog: React.FC<{ client: ClientRecord | null; onRedeem?: (rewardId: string) => void }> = ({ client, onRedeem }) => {
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -28,7 +29,7 @@ const RewardsCatalog: React.FC<{ client: ClientRecord | null; onRedeem?: (reward
             <article key={rw.id} className="rounded-2xl bg-[#121216] border border-zinc-800 overflow-hidden flex flex-col">
               {rw.image ? (
                 <div className="h-24 w-full bg-black relative overflow-hidden">
-                  <img src={rw.image} alt="" className="w-full h-full object-cover" />
+                  <img src={assetUrl(rw.image)} alt="" className="w-full h-full object-cover" />
                   {rw.tag && (
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10.5px] font-bold uppercase text-red-300 border border-red-500/35">
                       {rw.tag}

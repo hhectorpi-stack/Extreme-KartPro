@@ -6,16 +6,18 @@
 const BUILD_ID = '__BUILD_ID__';
 const CACHE_PREFIX = 'extreme-kart-pro-';
 const CACHE_NAME = `${CACHE_PREFIX}v3-${BUILD_ID}`;
+/** Carpeta donde está publicada la app: «/» o, en GitHub Pages, «/Extreme-KartPro/». */
+const BASE = new URL('./', self.location.href).pathname;
 const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png',
-  '/icons/favicon-32.png',
-  '/images/logo-dark.jpeg',
-];
+  '',
+  'index.html',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+  'icons/favicon-32.png',
+  'images/logo-dark.jpeg',
+].map((path) => BASE + path);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -61,14 +63,14 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
-        .then((response) => putInCache('/index.html', response))
-        .catch(() => caches.match('/index.html'))
+        .then((response) => putInCache(`${BASE}index.html`, response))
+        .catch(() => caches.match(`${BASE}index.html`))
     );
     return;
   }
 
   // Archivos con hash de Vite: no cambian nunca, caché primero.
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith(`${BASE}assets/`)) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((r) => putInCache(request, r))));
     return;
   }
@@ -101,8 +103,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: `${BASE}icons/icon-192.png`,
+      badge: `${BASE}icons/icon-192.png`,
       tag: payload.tag || 'ekp-notification',
       vibrate: [150, 80, 150],
       data: { url: payload.url || '/' },
@@ -114,8 +116,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   // Solo se abren rutas de esta misma app.
   const raw = (event.notification.data && event.notification.data.url) || '/';
-  const target = new URL(raw, self.location.origin);
-  const targetUrl = target.origin === self.location.origin ? target.href : self.location.origin + '/';
+  const home = self.location.origin + BASE;
+  const target = new URL(raw.replace(/^\/(?!\/)/, ''), home);
+  const targetUrl = target.href.startsWith(home) ? target.href : home;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {

@@ -10,6 +10,7 @@ import { compressImage } from '../lib/image';
 import { markOverlayClosed, overlayViewerKey } from '../lib/overlaySeen';
 import { MAX_OVERLAYS } from '../state/types';
 import type { AppOverlay, OverlayAnimation, OverlayAudience } from '../types';
+import { assetUrl } from '../lib/assetUrl';
 
 const AUDIENCES: Array<{ id: OverlayAudience; label: string; hint: string }> = [
   { id: 'clientes', label: 'Clientes', hint: 'Clientes e invitados' },
@@ -120,7 +121,7 @@ const OverlayForm: React.FC = () => {
             />
           </div>
           {form.imageSrc && (
-            <img src={form.imageSrc} alt="Imagen elegida" className="w-full max-h-44 object-contain rounded-xl bg-black border border-zinc-800" />
+            <img src={assetUrl(form.imageSrc)} alt="Imagen elegida" className="w-full max-h-44 object-contain rounded-xl bg-black border border-zinc-800" />
           )}
         </div>
       )}
@@ -219,7 +220,7 @@ const OverlayRow: React.FC<{ overlay: AppOverlay }> = ({ overlay }) => {
       <div className="flex items-start gap-3">
         <div className="h-16 w-16 rounded-xl overflow-hidden bg-black border border-zinc-800 shrink-0 flex items-center justify-center">
           {overlay.kind === 'imagen' && overlay.imageSrc ? (
-            <img src={overlay.imageSrc} alt="" className="w-full h-full object-cover" />
+            <img src={assetUrl(overlay.imageSrc)} alt="" className="w-full h-full object-cover" />
           ) : (
             <Megaphone className="w-6 h-6 text-red-400" />
           )}

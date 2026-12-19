@@ -324,7 +324,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
 
 export const PERMISSION_LABELS: Array<{ key: keyof RolePermission; label: string }> = [
   { key: 'canViewDashboard', label: 'Ver resumen del negocio en el panel' },
-  { key: 'canViewRates', label: 'Ver tasas del día (BRL/USDT & VEN)' },
+  { key: 'canViewRates', label: 'Ver tasas del día (Dólar VEN y Dólar BRL)' },
   { key: 'canEditRates', label: 'Editar tasas y factor divisor' },
   { key: 'canManageQueue', label: 'Gestionar cola de espera y bahías' },
   { key: 'canSendReadyPush', label: 'Disparar Push "¡Vehículo listo!"' },

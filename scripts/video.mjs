@@ -2,13 +2,16 @@
 //
 // Uso:
 //   npm run video                          (compila, graba cada escena y arma el MP4)
-//   npm run video -- --musica pista.mp3    (con música de fondo; baja al final)
+//   npm run video -- --musica pista.mp3    (otra música; sin esto usa una base propia, ver scripts/musica.mjs)
+//   npm run video -- --sin-musica
 //   node scripts/video.mjs --solo=2,4      (graba solo esas escenas, para probar)
 //
 // Voz: la genera VoiceStudio en tu computadora (ver scripts/voz.mjs).
-//   --voz "female, young adult, moderate pitch"   atributos de la voz (por defecto: male, young adult, low pitch)
-//   --perfil "Mi voz"                              una voz guardada en VoiceStudio (clonada o diseñada)
-//   --sin-voz                                      solo imagen (y música si se pidió)
+//   --voz F3             otra voz de Supertonic 3: M1, M3, M4, M5 (por defecto), F3, F4, F5
+//   --salida nombre      nombre del archivo (por defecto extreme-kart-pro-9x16)
+//   --ritmo 1.2          velocidad de la voz (por defecto 1.3)
+//   --perfil "Mi voz"    una voz guardada en VoiceStudio (usa su motor activo; OmniVoice no permite uso comercial)
+//   --sin-voz            solo imagen (y música si se pidió)
 //
 // Necesita Chrome o Edge (CHROME_PATH para otro) y ffmpeg (en el PATH o FFMPEG_PATH).
 // Graba en un navegador aparte con datos de demostración: no toca datos de nadie.
@@ -19,25 +22,33 @@ import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { findBrowser } from './browser.mjs';
-import { DEFAULT_DESIGN, ensureVoiceStudio, stopVoiceStudio, synthesize } from './voz.mjs';
+import { makeBeat } from './musica.mjs';
+import { DEFAULT_SPEED, DEFAULT_VOICE, ensureVoiceStudio, stopVoiceStudio, synthesize } from './voz.mjs';
 
 const args = process.argv.slice(2);
 const musicArg = args.indexOf('--musica');
-const MUSIC = musicArg >= 0 && args[musicArg + 1] ? resolve(args[musicArg + 1]) : null;
+const MUSIC_FILE = musicArg >= 0 && args[musicArg + 1] ? resolve(args[musicArg + 1]) : null;
 const ONLY = args.find((a) => a.startsWith('--solo='))?.slice(7).split(',').map(Number) ?? null;
 const argValue = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] ?? null : null);
 const NO_VOICE = args.includes('--sin-voz');
-const VOICE_DESIGN = argValue('--voz') ?? DEFAULT_DESIGN;
+const VOICE = argValue('--voz') ?? DEFAULT_VOICE;
 const VOICE_PROFILE = argValue('--perfil');
+const VOICE_SPEED = Number(argValue('--ritmo')) || DEFAULT_SPEED;
+const NO_MUSIC = args.includes('--sin-musica');
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = FFMPEG.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace(/ffmpeg/i, 'ffprobe'));
-/** La voz entra un poco después del corte, cuando ya se ve el título. */
-const VOICE_LEAD_MS = 450;
+/** La voz entra casi con el corte: en un anuncio no puede haber huecos. */
+const VOICE_LEAD_MS = 220;
+/** Aire después de cada frase, antes del corte. */
+const VOICE_TAIL_MS = 120;
+/** Cuadros que se quitan al inicio de cada escena: el teléfono todavía vacío (a 30 fps). */
+const SKIP_FRAMES = 8;
+const SKIP_S = SKIP_FRAMES / 30;
 
 const OUT_DIR = resolve('Video');
 const SEG_DIR = join(OUT_DIR, '.escenas');
-const OUT_FILE = join(OUT_DIR, 'extreme-kart-pro-9x16.mp4');
-const VOICE_DIR = join(OUT_DIR, 'voz');
+const OUT_FILE = join(OUT_DIR, `${argValue('--salida') ?? 'extreme-kart-pro-9x16'}.mp4`);
+const VOICE_DIR = join(OUT_DIR, 'voz', (VOICE_PROFILE ?? VOICE).replace(/[^\p{L}\p{N}]+/gu, '-'));
 const POSTER = join(OUT_DIR, 'portada.png');
 
 const STORE_KEY = 'ekp_app_state_v5';
@@ -81,175 +92,175 @@ function tomorrow() {
 // card: tarjeta a pantalla completa · open: cómo abrir la app · act: lo que pasa mientras se graba.
 
 const SCENES = [
-  { card: { title: 'Extreme Kart Pro', sub: 'Tu autolavado en el teléfono', logo: true }, ms: 3800, poster: true, voz: '¿Tu carro brillando sin perder tiempo? Extreme Kart Pro.' },
+  { card: { title: 'Extreme Kart Pro', logo: true }, ms: 2200, poster: true, voz: '¡Tu carro brillando, sin perder tiempo! ¡Ya está aquí, Extreme Kart Pro!' },
   {
     title: 'Tu tarjeta de miembro',
-    voz: 'Cada lavado suma un sello en tu tarjeta. Con diez, el próximo es gratis.',
+    voz: '¡Cada lavado suma un sello! Junta diez, ¡y el próximo lavado es gratis!',
     sub: 'Cada lavado pagado suma un sello. 10 sellos = 1 lavado gratis',
     open: { view: 'cliente', screen: 'inicio' },
-    ms: 6200,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1400);
+      await c.wait(550);
       await c.stamp();
     },
   },
   {
     title: 'Servicios y precios claros',
-    voz: 'Todos los servicios y sus precios, claros.',
+    voz: '¡Elige tu servicio, con precios claros y en reales!',
     sub: 'Todo en reales. En caja pagas en R$, $ o Bs.',
     open: { view: 'cliente', screen: 'servicios' },
-    ms: 5000,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1000);
-      await c.scroll(650, 2800);
+      await c.wait(400);
+      await c.scroll(650, 2000);
     },
   },
   {
     title: 'Reserva en segundos',
-    voz: 'Reserva en segundos y recibe tu código al momento.',
+    voz: '¡Reserva en segundos! Elige tu vehículo, escoge la hora, confirma, ¡y listo! ¡Tu código llega al instante!',
     sub: 'Elige servicio, día y hora. Tu código llega al instante',
     open: { view: 'cliente', screen: 'reservas' },
-    ms: 9200,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(800);
+      await c.wait(300);
       await c.tap({ text: 'SUV' });
-      await c.wait(500);
+      await c.wait(200);
       await c.setInput('#bk-date', tomorrow());
       await c.scrollTo('[aria-label="Horario"]');
       await c.tap({ selector: '[aria-label="Horario"] button:not([disabled])', index: 2 });
-      await c.wait(500);
+      await c.wait(200);
       await c.scrollTo('[data-tour="booking-summary"]');
-      await c.wait(700);
+      await c.wait(300);
       await c.tap({ text: 'Confirmar reserva' });
     },
   },
   {
     title: 'Tu turno en vivo',
-    voz: 'Mira tu turno en vivo, sin llamar a nadie.',
+    voz: '¡Mira tu turno en vivo, desde donde estés, y sin llamar!',
     sub: 'Sabes cuántos vehículos hay delante de ti',
     open: { view: 'cliente', screen: 'cola' },
-    ms: 4800,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1500);
-      await c.scroll(320, 1800);
+      await c.wait(600);
+      await c.scroll(320, 1300);
     },
   },
   {
     title: 'Tienda del autolavado',
-    voz: 'Y llévate los productos profesionales.',
+    voz: '¿Algo más para tu carro? ¡Pídelo en la tienda, y retíralo en el local!',
     sub: 'Productos profesionales, listos para retirar',
     open: { view: 'cliente', screen: 'tienda' },
-    ms: 5000,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(900);
+      await c.wait(350);
       await c.tap({ text: 'Agregar' });
-      await c.wait(500);
+      await c.wait(200);
       await c.tap({ selector: 'button[aria-label^="Agregar uno de"]' });
-      await c.wait(500);
+      await c.wait(200);
       await c.tap({ text: 'Agregar' });
-      await c.wait(600);
+      await c.wait(250);
       await c.tap({ selector: 'button[aria-label^="Carrito"]' });
     },
   },
   {
     title: 'Avisos al instante',
-    voz: 'Te avisamos cuando tu carro esté listo.',
+    voz: '¿Tu carro ya está listo? ¡Te avisamos al momento!',
     sub: 'Te avisamos cuando tu vehículo esté listo',
     open: { view: 'cliente', screen: 'mensajes' },
-    ms: 4400,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1300);
-      await c.scroll(260, 1600);
+      await c.wait(500);
+      await c.scroll(260, 1100);
     },
   },
   {
     title: 'Promociones que se ven',
-    voz: 'Las promociones te llegan directo a la app.',
+    voz: '¡Y las promociones, te llegan directo al teléfono!',
     sub: 'Avisos con imagen, texto y enlace directo',
     open: { view: 'cliente', screen: 'inicio' },
-    ms: 4800,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(700);
+      await c.wait(300);
       await c.patchData((data, now) => {
         data.overlays = [now.overlay];
       });
     },
   },
-  { card: { title: 'Y para el negocio…', sub: 'Todo el autolavado en un panel' }, ms: 2600, voz: 'Y para el negocio…' },
+  { card: { title: 'Y para el negocio…', sub: 'Todo el autolavado en un panel' }, ms: 2200, voz: '¿Y para el negocio? ¡Todo en un solo panel!' },
   {
     title: 'Panel por módulos',
-    voz: 'Un panel ordenado por módulos para cada rol.',
+    voz: '¡Caja, reservas, tienda y clientes, organizados para cada rol!',
     sub: 'Cada rol ve solo lo que necesita',
     open: { view: 'admin', screen: 'dashboard' },
-    ms: 5000,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1200);
-      await c.scroll(520, 2600);
+      await c.wait(500);
+      await c.scroll(520, 1800);
     },
   },
   {
     title: 'Caja en tres monedas',
-    voz: 'Cobra en reales, dólares o bolívares, con la tasa del día.',
+    voz: '¡Cobra en reales, en dólares, o en bolívares! ¡Siempre con la tasa del día!',
     sub: 'Monto en Bs. o $ con la tasa del día. Al confirmar, cae el sello',
     open: { view: 'admin', screen: 'dashboard' },
-    ms: 7200,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(700);
+      await c.wait(300);
       await c.tap({ text: 'Cobrar' });
-      await c.wait(900);
+      await c.wait(350);
       await c.tap({ text: 'Confirmar pago' });
-      await c.wait(1000);
+      await c.wait(400);
       await c.tap({ text: 'Pago Móvil Bs.' });
     },
   },
   {
     title: 'Cola y bahías',
-    voz: 'El equipo avanza cada vehículo con un toque.',
+    voz: '¡Tu equipo mueve cada vehículo, con un solo toque!',
     sub: 'Cada etapa avanza con un toque',
     open: { view: 'operador', screen: 'cola' },
-    ms: 4600,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1100);
+      await c.wait(450);
       await c.tap({ text: 'Secado y detalles' });
     },
   },
   {
     title: 'Clientes y saldos',
-    voz: 'Tus clientes y sus saldos, en un vistazo.',
+    voz: '¡Mira quién está al día, y quién te debe, de un vistazo!',
     sub: 'Quién está al día y quién debe, en un vistazo',
     open: { view: 'admin', screen: 'clientes' },
-    ms: 4400,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1100);
-      await c.scroll(420, 2200);
+      await c.wait(450);
+      await c.scroll(420, 1500);
     },
   },
   {
     title: 'Tasas automáticas',
-    voz: 'Las tasas se actualizan solas.',
-    sub: 'BCV o paralelo, y USDT/BRL en vivo',
+    voz: '¿Las tasas del día? ¡Se actualizan solas!',
+    sub: 'Dólar VEN y Dólar BRL en vivo',
     open: { view: 'admin', screen: 'tasas' },
-    ms: 4400,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1100);
-      await c.scroll(380, 2200);
+      await c.wait(450);
+      await c.scroll(380, 1500);
     },
   },
   {
     title: 'Todo queda registrado',
-    voz: 'Y cada movimiento queda registrado.',
+    voz: '¡Y cada movimiento, queda registrado!',
     sub: 'Caja, cupones y bitácora con quién y cuándo',
     open: { view: 'admin', screen: 'operaciones' },
-    ms: 4400,
+    ms: 2200,
     act: async (c) => {
-      await c.wait(1100);
-      await c.scroll(480, 2200);
+      await c.wait(450);
+      await c.scroll(480, 1500);
     },
   },
   {
-    card: { title: 'Extreme Kart Pro', sub: 'Reserva · Suma sellos · Gana lavados', foot: 'Instálala desde tu navegador', logo: true },
-    ms: 4600,
-    voz: 'Extreme Kart Pro. Instálala hoy desde tu navegador.',
+    card: { title: 'Extreme Kart Pro', sub: 'Reserva · Suma sellos · Gana lavados', foot: 'Instálala desde tu navegador', voiceNote: 'Voz generada con IA', logo: true },
+    ms: 2200,
+    voz: '¡Extreme Kart Pro! Reserva, suma sellos, ¡y gana lavados gratis! ¡Instálala hoy!',
   },
 ];
 
@@ -282,14 +293,15 @@ function stageHtml(base) {
   .card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; text-align: center; padding: 0 80px;
     background: radial-gradient(800px 800px at 50% 42%, rgba(220, 38, 38, .32), transparent 70%), #050507; transition: opacity .45s ease; }
   .card.off { opacity: 0; pointer-events: none; }
-  .card img { width: 420px; height: 420px; object-fit: cover; border-radius: 48px; box-shadow: 0 0 0 3px rgba(248, 113, 113, .35), 0 0 160px -20px rgba(220, 38, 38, .8);
+  .card img { width: 760px; height: auto; border-radius: 48px; box-shadow: 0 0 0 3px rgba(248, 113, 113, .35), 0 0 160px -20px rgba(220, 38, 38, .8);
     transition: transform .9s cubic-bezier(.2, .8, .2, 1), opacity .6s ease; }
   .card h1 { margin: 0; font: 700 92px/1 'Chakra Petch', sans-serif; text-transform: uppercase; transition: transform .7s cubic-bezier(.2, .8, .2, 1) .1s, opacity .6s ease .1s; }
   .card p { margin: 0; font: 500 42px/1.3 Inter, sans-serif; color: #e4e4e7; transition: opacity .6s ease .3s; }
   .card .foot { font: 700 30px 'Chakra Petch', sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #f87171; margin-top: 30px; transition: opacity .6s ease .6s; }
+  .card .note { font: 500 30px Inter, sans-serif; color: #a1a1aa; transition: opacity .6s ease .6s; }
   .card.enter img { transform: scale(.82); opacity: 0; }
   .card.enter h1 { transform: translateY(30px); opacity: 0; }
-  .card.enter p, .card.enter .foot { opacity: 0; }
+  .card.enter p, .card.enter .foot, .card.enter .note { opacity: 0; }
   /* Latido invisible: obliga a Chrome a entregar cuadros nuevos todo el tiempo. Sin él, cada escena empieza con
      el último cuadro de la preparación (la cortina) repetido varios segundos. */
   .pulse { position: absolute; right: 0; bottom: 0; width: 2px; height: 2px; background: #050507; z-index: 99; pointer-events: none;
@@ -302,7 +314,7 @@ function stageHtml(base) {
   <div class="title" id="title"></div>
   <div class="phone" id="phone"><iframe id="app" src="${base}/"></iframe><div class="curtain" id="curtain"></div></div>
   <div class="sub" id="sub"></div>
-  <div class="card off" id="card"><img id="card-logo" src="${base}/images/logo-dark.jpeg" alt=""><h1 id="card-title"></h1><p id="card-sub"></p><div class="foot" id="card-foot"></div></div>
+  <div class="card off" id="card"><img id="card-logo" src="${base}/images/logo-dark.jpeg" alt=""><h1 id="card-title"></h1><p id="card-sub"></p><div class="foot" id="card-foot"></div><div class="note" id="card-note"></div></div>
   <div class="pulse"></div>
   <div id="taps"></div>
 <script>
@@ -321,6 +333,7 @@ function stageHtml(base) {
       $('card-title').textContent = c.title;
       $('card-sub').textContent = c.sub || '';
       $('card-foot').textContent = c.foot || '';
+      $('card-note').textContent = c.note || '';
       $('card-logo').style.display = c.logo ? '' : 'none';
       el.classList.remove('off');
       el.classList.add('enter');
@@ -419,7 +432,7 @@ function controls(page, frame) {
     },
     async scrollTo(selector) {
       await frame.evaluate((selector) => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), selector);
-      await sleep(700);
+      await sleep(450);
     },
     async setInput(selector, value) {
       await frame.evaluate(
@@ -499,9 +512,9 @@ async function main() {
       console.warn(`\n⚠ Sin voz: ${vs.reason}\n  El video se arma igual; vuelve a correrlo cuando VoiceStudio esté listo (o usa --sin-voz).\n`);
     } else {
       try {
-        console.log(`Voz con VoiceStudio (${VOICE_PROFILE ? `perfil «${VOICE_PROFILE}»` : VOICE_DESIGN}):`);
+        console.log(`Voz con VoiceStudio (${VOICE_PROFILE ? `perfil «${VOICE_PROFILE}»` : VOICE}):`);
         const lines = SCENES.map((sc, i) => ({ n: i + 1, text: sc.voz })).filter((l) => l.text && (!ONLY || ONLY.includes(l.n)));
-        voices = await synthesize(lines, { design: VOICE_DESIGN, profile: VOICE_PROFILE, dir: VOICE_DIR });
+        voices = await synthesize(lines, { voice: VOICE, profile: VOICE_PROFILE, dir: VOICE_DIR, speed: VOICE_SPEED, ffmpeg: FFMPEG });
       } finally {
         if (vs.started) stopVoiceStudio();
       }
@@ -519,6 +532,8 @@ async function main() {
   const segments = [];
   /** Dónde entra cada frase en el video final (ms) y su archivo. */
   const voiceTrack = [];
+  /** Segundo en que empieza cada escena. */
+  const starts = [];
   let total = 0;
   try {
     const page = await browser.newPage();
@@ -557,7 +572,8 @@ async function main() {
       await sleep(120);
 
       if (scene.card) {
-        await page.evaluate((card) => window.stage.card(card), scene.card);
+        // La licencia de la voz pide avisar que es generada: solo cuando el video lleva voz.
+        await page.evaluate((card) => window.stage.card(card), { ...scene.card, note: voices.size ? scene.card.voiceNote : '' });
         if (scene.poster) {
           await sleep(1300);
           await page.screenshot({ path: POSTER });
@@ -570,13 +586,14 @@ async function main() {
         await scene.act?.(c);
       }
       const voice = voices.get(n);
-      const target = Math.max(scene.ms, voice ? VOICE_LEAD_MS + voice.ms + 650 : 0);
+      const target = SKIP_S * 1000 + Math.max(scene.ms, voice ? VOICE_LEAD_MS + voice.ms + VOICE_TAIL_MS : 0);
       const left = target - (Date.now() - started);
       if (left > 0) await sleep(left);
       const measured = (Date.now() - started) / 1000;
       await recorder.stop();
-      const secs = segmentSeconds(file, measured);
+      const secs = segmentSeconds(file, measured) - SKIP_S;
       if (voice) voiceTrack.push({ file: voice.file, at: Math.round(total * 1000 + VOICE_LEAD_MS) });
+      starts[i] = total;
       total += secs;
       segments.push(file);
       console.log(`  ✓ ${String(n).padStart(2, '0')} ${label} (${secs.toFixed(1)} s)`);
@@ -591,26 +608,41 @@ async function main() {
     return;
   }
 
-  // Todas las escenas en un MP4 (H.264, 30 fps) con la voz y, si se pidió, la música debajo.
-  const inputs = [...segments, ...voiceTrack.map((v) => v.file), ...(MUSIC ? [MUSIC] : [])].flatMap((f) => ['-i', f]);
+  // Música: la que se pidió o la base propia, hecha a la medida de los cortes.
+  let music = NO_MUSIC ? null : MUSIC_FILE;
+  if (!music && !NO_MUSIC) {
+    music = join(SEG_DIR, 'base.wav');
+    const turn = SCENES.findIndex((sc) => sc.card && !sc.card.logo);
+    makeBeat(music, total, { cuts: starts, pause: [starts[turn], starts[turn + 1]] });
+  }
+
+  // Todas las escenas en un MP4 (H.264, 30 fps) con la voz y la música.
+  const inputs = [...segments, ...voiceTrack.map((v) => v.file), ...(music ? [music] : [])].flatMap((f) => ['-i', f]);
   const graph = [
-    ...segments.map((_, i) => `[${i}:v]fps=30,scale=${W}:${H},setsar=1,format=yuv420p[v${i}]`),
+    ...segments.map((_, i) => `[${i}:v]fps=30,trim=start_frame=${SKIP_FRAMES},setpts=PTS-STARTPTS,scale=${W}:${H},setsar=1,format=yuv420p[v${i}]`),
     segments.map((_, i) => `[v${i}]`).join('') + `concat=n=${segments.length}:v=1:a=0[v]`,
   ];
-  const mixes = [];
-  voiceTrack.forEach((v, j) => {
-    graph.push(`[${segments.length + j}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${v.at}|${v.at}[a${j}]`);
-    mixes.push(`[a${j}]`);
-  });
-  if (MUSIC) {
-    const fadeAt = Math.max(0, total - 2.5).toFixed(2);
-    // Con voz, la música queda baja para que se entienda la locución.
-    graph.push(`[${inputs.length / 2 - 1}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${voiceTrack.length ? 0.22 : 0.9},afade=t=in:d=0.6,afade=t=out:st=${fadeAt}:d=2.5[am]`);
-    mixes.push('[am]');
+  const hasVoice = voiceTrack.length > 0;
+  const hasAudio = hasVoice || Boolean(music);
+  if (hasVoice) {
+    voiceTrack.forEach((v, j) => graph.push(`[${segments.length + j}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${v.at}|${v.at}[a${j}]`));
+    // Voz de anuncio: pareja, con presencia y sin graves de más.
+    graph.push(
+      `${voiceTrack.map((_, j) => `[a${j}]`).join('')}amix=inputs=${voiceTrack.length}:normalize=0:duration=longest,apad,atrim=0:${total.toFixed(3)},` +
+        'highpass=f=85,acompressor=threshold=-20dB:ratio=3.5:attack=5:release=90:makeup=2.2,equalizer=f=3200:t=q:w=1.1:g=3.5,equalizer=f=230:t=q:w=1:g=-1.5[voz]'
+    );
   }
-  const hasAudio = mixes.length > 0;
+  if (music) {
+    const fadeAt = Math.max(0, total - 1.2).toFixed(2);
+    graph.push(
+      `[${inputs.length / 2 - 1}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${hasVoice ? 0.5 : 0.9}${MUSIC_FILE ? `,afade=t=out:st=${fadeAt}:d=1.2` : ''}[mus]`
+    );
+  }
   if (hasAudio) {
-    graph.push(`${mixes.join('')}amix=inputs=${mixes.length}:normalize=0:duration=longest,alimiter=limit=0.95,apad,atrim=0:${total.toFixed(3)}[aout]`);
+    // La música baja sola mientras habla la voz y vuelve a subir en los cortes.
+    if (hasVoice && music) graph.push('[voz]asplit[voz1][voz2]', '[mus][voz2]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=220[bajo]', '[voz1][bajo]amix=inputs=2:normalize=0:duration=longest[mix]');
+    // Volumen estándar de redes: -14 LUFS.
+    graph.push(`${hasVoice && music ? '[mix]' : hasVoice ? '[voz]' : '[mus]'}loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000,apad,atrim=0:${total.toFixed(3)}[aout]`);
   }
   ffmpeg([
     '-y',
@@ -631,7 +663,7 @@ async function main() {
     OUT_FILE,
   ]);
   rmSync(SEG_DIR, { recursive: true, force: true });
-  const extras = [voiceTrack.length ? 'con voz' : 'sin voz', MUSIC ? 'con música' : null].filter(Boolean).join(', ');
+  const extras = [voiceTrack.length ? 'con voz' : 'sin voz', music ? 'con música' : null].filter(Boolean).join(', ');
   console.log(`\nListo: ${OUT_FILE} (${total.toFixed(0)} s, ${extras})\nPortada: ${POSTER}`);
 }
 

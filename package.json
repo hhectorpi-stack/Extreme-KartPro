@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "capturas": "node scripts/capturas.mjs",
     "demo:sello": "node scripts/sello.mjs",
+    "pages": "node scripts/pages.mjs",
     "video": "npm run build && node scripts/video.mjs",
     "server:build": "node scripts/build-server.mjs",
     "server:secrets": "node scripts/server-secrets.mjs",

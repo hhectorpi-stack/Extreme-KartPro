@@ -11,6 +11,7 @@ import { checkPin, createPinRecord } from './pins';
 import { computePrice, round2 } from './pricing';
 import { firstOpenSlot, freeBays, slotState, vehiclesAheadText } from './queue';
 import { sha256Hex } from './sha256';
+import { assetUrl } from './assetUrl';
 
 describe('sha256', () => {
   it('coincide con los vectores oficiales', () => {
@@ -318,5 +319,17 @@ describe('vehículos delante en la cola', () => {
     expect(vehiclesAheadText(2)).toBe('Dos vehículos delante de ti');
     expect(vehiclesAheadText(10)).toBe('Diez vehículos delante de ti');
     expect(vehiclesAheadText(14)).toBe('14 vehículos delante de ti');
+  });
+});
+
+describe('assetUrl', () => {
+  it('ubica los archivos de la app en la raíz o en la carpeta de GitHub Pages', () => {
+    expect(assetUrl('/images/a.jpeg', '/')).toBe('/images/a.jpeg');
+    expect(assetUrl('/images/a.jpeg', './')).toBe('./images/a.jpeg');
+    expect(assetUrl('/images/a.jpeg', '/Extreme-KartPro/')).toBe('/Extreme-KartPro/images/a.jpeg');
+  });
+
+  it('no toca imágenes subidas ni enlaces', () => {
+    for (const src of ['data:image/png;base64,AA==', 'https://x.com/a.png', '//x.com/a.png', '']) expect(assetUrl(src, './')).toBe(src);
   });
 });

@@ -360,8 +360,8 @@ export const SystemScreen: React.FC = () => {
             <Activity className="w-3.5 h-3.5 text-emerald-400" />
             APIs
           </div>
-          <div className="text-[12.5px] font-bold text-white mt-1">USDT/BRL: {rates.isLiveBrl ? 'En vivo' : 'Respaldo'}</div>
-          <div className="text-[12px] text-zinc-400">VES: {rates.isLiveVes ? 'En vivo' : 'Respaldo'}</div>
+          <div className="text-[12.5px] font-bold text-white mt-1">Dólar BRL: {rates.isLiveBrl ? 'En vivo' : 'Respaldo'}</div>
+          <div className="text-[12px] text-zinc-400">Dólar VEN: {rates.isLiveVes ? 'En vivo' : 'Respaldo'}</div>
         </div>
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-bold uppercase">

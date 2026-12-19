@@ -20,6 +20,7 @@ import { compareQueueOrder, estimateWaitMin, isInBay, isInQueue } from '../lib/q
 import { formatBrl } from '../services/currencyService';
 import { birthdayDiscountAvailable } from '../state/reducers/bookings';
 import { firstName } from '../state/helpers';
+import { assetUrl } from '../lib/assetUrl';
 
 const TRACK_STAGES = ['en_espera', 'en_lavado', 'secado_detalles', 'listo'] as const;
 
@@ -132,7 +133,7 @@ export const HomeScreen: React.FC = () => {
         </section>
       ) : (
         <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-black led-red-glow" data-tour="hero">
-          <img src="/images/logo-dark.jpeg" alt="Extreme Kart Pro Autolavado" className="w-full h-36 object-cover object-center opacity-95" />
+          <img src={assetUrl('/images/logo-dark.jpeg')} alt="Extreme Kart Pro Autolavado" className="w-full h-36 object-cover object-center opacity-95" />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 p-3.5 flex items-end justify-between gap-2">
             <div>

@@ -3,6 +3,7 @@ import { ChevronRight, LogIn, LogOut, X } from 'lucide-react';
 import { useApp } from '../context/app-context';
 import { IconPresentation, IconScan } from './icons/PremiumIcons';
 import { SCREEN_ICONS } from './screenIcons';
+import { assetUrl } from '../lib/assetUrl';
 
 export const SidebarDrawer: React.FC = () => {
   const {
@@ -48,7 +49,7 @@ export const SidebarDrawer: React.FC = () => {
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="h-11 w-14 rounded-xl overflow-hidden bg-black border border-red-600/45 shrink-0">
-                <img src="/images/logo-dark.jpeg" alt="" className="w-full h-full object-cover" />
+                <img src={assetUrl('/images/logo-dark.jpeg')} alt="" className="w-full h-full object-cover" />
               </div>
               <div>
                 <div className="font-display font-bold italic text-[15px] text-white leading-tight">
