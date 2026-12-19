@@ -3,7 +3,8 @@ import { useApp } from '../context/app-context';
 import { IconBell, IconMenu } from './icons/PremiumIcons';
 
 export const AppHeader: React.FC = () => {
-  const { role, roleConfig, unreadCount, navigate, setSidebarOpen, storageOk } = useApp();
+  const { role, roleConfig, unreadCount, navigate, setSidebarOpen, storageOk, server, presentation } = useApp();
+  const offline = server.enabled && !presentation && !server.online;
 
   return (
     <header className="relative z-30 shrink-0 bg-[#09090B]/95 backdrop-blur-md border-b border-zinc-800/80 px-3 pt-[calc(0.6rem+var(--safe-top))] pb-2.5">
@@ -49,6 +50,11 @@ export const AppHeader: React.FC = () => {
           )}
         </button>
       </div>
+      {offline && (
+        <p role="status" className="mt-2 rounded-lg bg-amber-500/10 border border-amber-500/40 px-2.5 py-1.5 text-[11px] text-amber-200">
+          Sin conexión con el servidor.{server.pending > 0 ? ` ${server.pending} cambio(s) se enviarán al volver la señal.` : ' Se muestran los últimos datos recibidos.'}
+        </p>
+      )}
       {!storageOk && (
         <p role="alert" className="mt-2 rounded-lg bg-amber-500/10 border border-amber-500/40 px-2.5 py-1.5 text-[11px] text-amber-200">
           Este navegador no deja guardar datos (¿modo privado?). Los cambios se perderán al cerrar.

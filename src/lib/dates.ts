@@ -10,8 +10,29 @@ export function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/**
+ * Zona horaria del negocio. En el teléfono no hace falta (usa la del aparato); el
+ * servidor corre en UTC y la fija con setBusinessTimeZone para que «hoy» y los
+ * horarios sean los del local.
+ */
+let businessTimeZone: string | null = null;
+let zoneFormat: Intl.DateTimeFormat | null = null;
+
+export function setBusinessTimeZone(tz: string | null): void {
+  businessTimeZone = tz;
+  zoneFormat = tz
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    : null;
+}
+
+function zoneParts(d: Date): { date: string; hours: number; minutes: number } | null {
+  if (!businessTimeZone || !zoneFormat) return null;
+  const parts = Object.fromEntries(zoneFormat.formatToParts(d).map((p) => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hours: Number(parts.hour) % 24, minutes: Number(parts.minute) };
+}
+
 export function todayLocal(now: Date = new Date()): string {
-  return toLocalDateStr(now);
+  return zoneParts(now)?.date ?? toLocalDateStr(now);
 }
 
 export function parseLocalDate(dateStr: string): Date {
@@ -40,11 +61,13 @@ export function timeToMinutes(hhmm: string): number {
 }
 
 export function minutesOfDay(now: Date = new Date()): number {
-  return now.getHours() * 60 + now.getMinutes();
+  const z = zoneParts(now);
+  return z ? z.hours * 60 + z.minutes : now.getHours() * 60 + now.getMinutes();
 }
 
 export function formatHHMM(d: Date): string {
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const z = zoneParts(d);
+  return z ? `${pad(z.hours)}:${pad(z.minutes)}` : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function isLeapYear(y: number): boolean {

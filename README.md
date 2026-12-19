@@ -3,7 +3,7 @@
 > **AUTOLAVADO · DE LA MANO DE DIOS**
 > PWA en React 19 + TypeScript + Vite 6 + Tailwind CSS 4. Se instala en el teléfono desde el navegador.
 
-> **Importante:** por ahora todo se guarda en el navegador de cada dispositivo (localStorage). No hay servidor: los datos no se comparten entre teléfonos y los permisos se validan solo en el dispositivo. Ver «Pendiente: lo que necesita servidor».
+> **Dos modos.** Sin configurar nada, todo se guarda en el navegador de cada dispositivo (localStorage), como en una demo. Con un proyecto de **Supabase** configurado (archivo `.env.local`), la app trabaja con servidor: datos compartidos entre teléfonos, permisos validados en el servidor, código por SMS para clientes, push con la app cerrada y alertas programadas. Ver «Servidor (Supabase)».
 
 ## Cómo ejecutar
 
@@ -28,6 +28,7 @@ Herramientas (usan Chrome o Edge ya instalados; otra ruta con la variable `CHROM
 npm run demo:sello   # abre la app con la tarjeta de Carlos y estampa un sello cada 3,5 s
                      # (Enter = sellar ya · Ctrl+C = salir · `npm run demo:sello -- 5` = cada 5 s)
 npm run capturas     # con `npm run build` y `npm run preview` corriendo: rehace Capturas/
+npm run video        # video promocional 9:16 con voz (VoiceStudio) y textos: ver Video/guion.md
 ```
 
 `Capturas/` tiene cuatro carpetas: `movil` (390×844), `web` (1440×900) y los 20 pasos de la presentación en `presentacion-web` y `presentacion-movil`. El script borra y rehace solo esas cuatro carpetas.
@@ -92,13 +93,59 @@ src/
   services/     tasas, notificaciones y actualización del Service Worker (swUpdate.ts)
   hooks/        tasas, notificaciones, alertas automáticas, animación de sellos
   data/         catálogo, roles y datos de demostración
-scripts/        capturas.mjs (capturas de pantalla) y sello.mjs (demo del sello)
+  server/       núcleo del servidor (core.ts): sesión, permisos, comandos, push; sin HTTP ni base de datos
+  services/server/  modo servidor de la app: conexión, cola de envíos, réplica optimista, push
+supabase/       migración SQL, función `api` (Deno), tarea programada (setup/cron.sql) y config.jsonc
+scripts/        capturas, demo del sello, video promocional (video.mjs y voz.mjs), build-server.mjs (empaqueta el núcleo) y server-secrets.mjs
+Video/          guion del video promocional (el MP4, la portada y las voces se generan y no se suben)
 ```
 
 - Toda acción lleva quién la hace, la hora y la fecha **local** (nunca UTC).
 - Los códigos `RSV-`, `TDA-` y `PRM-` y los ID `EKP####L` se generan con `crypto.getRandomValues` y nunca se repiten. La letra final del ID detecta un dígito mal escrito o dos dígitos invertidos.
 - Al guardar se valida la forma de los datos. Si el almacenamiento falla, el encabezado muestra un aviso.
 - Varias pestañas abiertas se mantienen sincronizadas.
+
+## Servidor (Supabase)
+
+### Cómo funciona
+
+- **Un solo juego de reglas.** La función `api` (Supabase Edge Function, Deno) usa el mismo reductor y las mismas validaciones que la app (`src/state`, `src/context/createActions.ts`). `npm run server:build` empaqueta `src/server/core.ts` en `supabase/functions/_shared/core.js`.
+- **El servidor decide quién es quién.** El personal entra con su PIN y recibe un token (12 h); el PIN se guarda con hash y sal solo en el servidor, con bloqueo de 60 s tras 5 fallos. El cliente entra con un código por SMS (Supabase Auth). Lo que diga el teléfono sobre su sesión no cuenta.
+- **Cada uno ve lo suyo.** El cliente recibe solo su ficha, sus reservas y sus mensajes; de los demás, la cola sin nombres ni placas. El personal ve todo según su rol.
+- **Rápida aunque falle la señal.** Cada cambio se ve al instante y entra en una cola guardada en el teléfono. Se envía en orden, con reintentos, y el servidor lo aplica una sola vez aunque llegue repetido. Si el servidor lo rechaza (por ejemplo, otro tomó ese horario), la app lo avisa y muestra lo real.
+- **En vivo.** Cuando algo cambia, el servidor avisa por Supabase Realtime y cada teléfono pide lo que le toca. También revisa al volver a la app y cada minuto.
+- **Push con la app cerrada** (Web Push con claves VAPID) para los mensajes de cada cliente, del personal y los generales.
+- **Tarea programada** (pg_cron) cada minuto: alertas automáticas y tasas, aunque nadie tenga la app abierta.
+- **Tablas** (`supabase/migrations`): estado del negocio con versión, bitácora de comandos, PIN, sesiones del personal, intentos de PIN y suscripciones push. Todas con RLS y sin políticas: solo la función entra.
+
+### Puesta en marcha (proyecto en la nube)
+
+1. Crea un proyecto en [supabase.com](https://supabase.com) y enlázalo: `npx supabase login` y `npx supabase link --project-ref <ref>`.
+2. Tablas: `npx supabase db push`.
+3. SMS para el código de los clientes: en *Authentication → Sign In / Providers → Phone*, activa el proveedor y conecta Twilio, MessageBird, Vonage o Textlocal (cuenta aparte, con costo por SMS).
+4. Claves de la función: `npm run server:secrets` (crea `supabase/functions/.env`; revisa `VAPID_SUBJECT` y `EKP_ALLOWED_ORIGINS`) y súbelas con `npx supabase secrets set --env-file supabase/functions/.env`.
+5. Publica la función: `npm run server:deploy`.
+6. Tarea programada: ejecuta `supabase/setup/cron.sql` en el SQL Editor (con la URL de la función y tu `EKP_CRON_SECRET`).
+7. App: copia `.env.example` como `.env.local`, pon la URL y la clave pública del proyecto, y `npm run build`. Publica `dist/` en un hosting con https (Netlify, Vercel, Cloudflare Pages…).
+8. Primer uso: entra como *Personal → Admin* y crea el PIN del administrador; desde *Roles, PIN y datos* asigna los demás. Si un teléfono tenía datos del modo sin servidor, ahí mismo aparece «Subir datos de este teléfono».
+
+La primera vez el servidor arranca con datos de ejemplo (`EKP_INITIAL_DATA=demo`) o vacío (`limpio`).
+
+### Probar en tu computadora
+
+Necesita Docker Desktop encendido.
+
+```bash
+npm run server:start     # Supabase local (base de datos con la migración, Auth, Realtime y funciones)
+npm run server:secrets
+npm run server:serve     # sirve la función api con las claves locales
+```
+
+Con `.env.local` apuntando a `http://127.0.0.1:54321` y la clave que muestra `server:start`, `npm run dev` usa el servidor local. Para entrar como cliente en local, el número `+58 414 000 0001` recibe siempre el código `123456` (no envía SMS; ver `supabase/config.jsonc`). `npm run server:stop` apaga todo.
+
+### Pruebas
+
+`src/server/core.test.ts` (reglas del servidor), `src/services/server/sync.test.ts` (cola, reintentos y réplica contra el núcleo real) y `src/App.server.test.tsx` (la app entera en modo servidor con la red simulada) corren con `npm test`, sin Supabase ni internet. `src/server/contract.ts` comprueba en el typecheck que la función y el núcleo sigan de acuerdo.
 
 ## Tasas y monedas
 
@@ -113,14 +160,10 @@ scripts/        capturas.mjs (capturas de pantalla) y sello.mjs (demo del sello)
 
 El administrador elige entre datos de ejemplo o negocio real en *Roles, PIN y datos* (siempre con confirmación). En modo real se empieza sin clientes y con la tienda en stock 0.
 
-## Pendiente: lo que necesita servidor
+## Pendiente
 
-1. **Backend y base de datos** (p. ej. Supabase o Firebase): datos compartidos entre dispositivos y respaldo.
-2. **Inicio de sesión real del cliente con código por SMS/WhatsApp (OTP).** Hoy, cualquiera que conozca un teléfono registrado puede entrar como ese cliente.
-3. **Permisos en el servidor.** Hoy el control de roles y PIN es local, así que alguien con acceso técnico al navegador puede saltarlo.
-4. **Push en segundo plano** (FCM o Web Push VAPID). `public/sw.js` ya tiene el manejador `push`.
-5. **Chat con una persona del equipo.** Hoy responde un asistente automático.
-6. **Alertas programadas en el servidor (cron).** Hoy corren cada minuto solo mientras alguien del personal tiene la app abierta.
-7. **Avisos emergentes y el interruptor de Premios para todos.** Hoy se guardan en el dispositivo de quien los publica; con servidor llegarían a todos los teléfonos.
-8. **Imágenes de los avisos.** Hoy se usa una dirección `https://` o una imagen de `public/images/`; falta subir fotos a un almacenamiento.
-9. **App Android (AAB).** Empaquetar la PWA como TWA (p. ej. con Bubblewrap) y publicar `assetlinks.json` en el dominio para que se reconozca como app instalada.
+1. **Cuentas de servicios:** proyecto de Supabase, proveedor de SMS (código de los clientes) y hosting con https. Sin ellas la app funciona en modo sin servidor.
+2. **Chat con una persona del equipo.** Hoy responde un asistente automático.
+3. **Imágenes de los avisos.** Hoy se usa una dirección `https://` o una imagen de `public/images/`; falta subir fotos a Supabase Storage.
+4. **App Android (AAB).** Empaquetar la PWA como TWA (p. ej. con Bubblewrap) y publicar `assetlinks.json` en el dominio para que se reconozca como app instalada.
+5. **Datos en tablas separadas** cuando el negocio crezca: hoy el estado es un documento JSON con versión, suficiente para un local.

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { CloudOff, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../context/app-context';
 import { isInstalledApp } from '../lib/install';
 import { applyUpdate, subscribeToUpdates } from '../services/swUpdate';
@@ -47,7 +47,7 @@ const Toast: React.FC<{ icon: React.ReactNode; title: string; body: string; acti
  * - Hay una versión nueva: botón «Actualizar».
  */
 export const SystemToasts: React.FC = () => {
-  const { session, pushPermission, enablePush, presentation } = useApp();
+  const { session, pushPermission, enablePush, presentation, serverNotice, dismissServerNotice } = useApp();
   const [updateReady, setUpdateReady] = useState(false);
   const [updateLater, setUpdateLater] = useState(false);
   const [notifClosed, setNotifClosed] = useState(readClosed);
@@ -64,12 +64,29 @@ export const SystemToasts: React.FC = () => {
     }
   };
 
+  // Los avisos del servidor (cambio rechazado, sesión vencida) se van solos.
+  useEffect(() => {
+    if (!serverNotice) return;
+    const timer = window.setTimeout(dismissServerNotice, 7000);
+    return () => window.clearTimeout(timer);
+  }, [serverNotice, dismissServerNotice]);
+
   const showUpdate = updateReady && !updateLater && !presentation;
   const showNotif = installed && session.loggedIn && pushPermission === 'default' && !notifClosed && !presentation;
-  if (!showUpdate && !showNotif) return null;
+  const showServer = !!serverNotice && !presentation;
+  if (!showUpdate && !showNotif && !showServer) return null;
 
   return (
     <div className="absolute inset-x-3 bottom-[calc(5.4rem+var(--safe-bottom))] z-40 space-y-2 pointer-events-none">
+      {showServer && (
+        <Toast
+          icon={<CloudOff className="w-[18px] h-[18px]" />}
+          title="Aviso del servidor"
+          body={serverNotice}
+          action="Entendido"
+          onAction={dismissServerNotice}
+        />
+      )}
       {showUpdate && (
         <Toast
           icon={<RefreshCw className="w-[18px] h-[18px]" />}

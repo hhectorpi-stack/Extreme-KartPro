@@ -1,8 +1,7 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
 import { BottomNav } from './components/BottomNav';
-import { LoginModal } from './components/LoginModal';
 import { OverlayHost } from './components/overlays/OverlayHost';
 import { PushBanner } from './components/PushBanner';
 import { ReceiptModal } from './components/ReceiptModal';
@@ -33,6 +32,8 @@ const PresentationTour = lazy(() => import('./presentation/PresentationTour'));
 // Herramientas del personal: se descargan la primera vez que se abren.
 const ConfirmPaymentModal = lazy(() => import('./components/ConfirmPaymentModal').then((m) => ({ default: m.ConfirmPaymentModal })));
 const ScannerModal = lazy(() => import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })));
+const loadLoginModal = () => import('./components/LoginModal').then((m) => ({ default: m.LoginModal }));
+const LoginModal = lazy(loadLoginModal);
 
 const ScreenFallback: React.FC = () => (
   <div className="p-8 flex justify-center" role="status" aria-label="Cargando">
@@ -75,8 +76,15 @@ const PanelCrumb: React.FC = () => {
 };
 
 const MobileShell: React.FC = () => {
-  const { activeScreen, presentation, isStaff, scannerOpen, paymentBookingId } = useApp();
+  const { activeScreen, presentation, isStaff, scannerOpen, paymentBookingId, loginOpen, session } = useApp();
   const Screen = SCREENS[activeScreen];
+
+  // Quien no entró todavía probablemente lo haga: la ventana de entrar se descarga en segundo plano.
+  useEffect(() => {
+    if (session.loggedIn) return;
+    const timer = window.setTimeout(() => void loadLoginModal(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [session.loggedIn]);
 
   return (
     <div className="min-h-dvh w-full bg-[#050507] flex justify-center sm:items-center sm:py-4 sm:px-4">
@@ -89,7 +97,11 @@ const MobileShell: React.FC = () => {
         </Suspense>
       )}
       <OverlayHost />
-      <LoginModal />
+      {loginOpen && (
+        <Suspense fallback={null}>
+          <LoginModal />
+        </Suspense>
+      )}
       {presentation && (
         <Suspense fallback={null}>
           <PresentationTour />

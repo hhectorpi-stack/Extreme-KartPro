@@ -7,3 +7,12 @@ coverage/
 !.env.example
 .DS_Store
 Thumbs.db
+
+# Núcleo del servidor empaquetado (npm run server:build)
+supabase/functions/_shared/core.js
+
+# Video promocional generado (npm run video): se versiona solo el guion
+Video/*.mp4
+Video/portada.png
+Video/.escenas/
+Video/voz/

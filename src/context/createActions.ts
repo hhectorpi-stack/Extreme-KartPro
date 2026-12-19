@@ -756,8 +756,11 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
   const toggleCheckIn = (shiftId: string): Result =>
     isStaffSession(getState().session) ? run({ type: 'staff/toggleCheckIn', payload: { shiftId }, meta: meta() }) : DENIED;
 
-  const assignStaffBay = (shiftId: string, bay: number | undefined): Result =>
-    can('canManageCash') ? run({ type: 'staff/assignBay', payload: { shiftId, bay }, meta: meta() }) : DENIED;
+  /** Sin bahía: undefined (o null, que es como llega por JSON desde la cola del servidor). */
+  const assignStaffBay = (shiftId: string, bay: number | undefined | null): Result =>
+    can('canManageCash')
+      ? run({ type: 'staff/assignBay', payload: { shiftId, bay: typeof bay === 'number' ? bay : undefined }, meta: meta() })
+      : DENIED;
 
   const toggleAlert = (id: string): Result =>
     can('canRunAlerts') ? run({ type: 'alert/toggle', payload: { id }, meta: meta() }) : DENIED;

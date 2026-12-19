@@ -13,9 +13,17 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "capturas": "node scripts/capturas.mjs",
-    "demo:sello": "node scripts/sello.mjs"
+    "demo:sello": "node scripts/sello.mjs",
+    "video": "npm run build && node scripts/video.mjs",
+    "server:build": "node scripts/build-server.mjs",
+    "server:secrets": "node scripts/server-secrets.mjs",
+    "server:start": "supabase start -x studio,imgproxy,storage-api,logflare,vector,supavisor,mailpit",
+    "server:stop": "supabase stop",
+    "server:serve": "npm run server:build && supabase functions serve api --env-file supabase/functions/.env",
+    "server:deploy": "npm run server:build && supabase functions deploy api"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "lucide-react": "^0.487.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -27,12 +35,14 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.25.12",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.26",
     "globals": "^16.5.0",
     "jsdom": "^31.3.0",
     "puppeteer-core": "^26.3.0",
+    "supabase": "^3.7.0",
     "tailwindcss": "^4.0.14",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.76.0",

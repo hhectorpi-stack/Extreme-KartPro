@@ -58,7 +58,7 @@ async function fetchVenezuelaRates(): Promise<{
   source: string;
 }> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 8000);
 
   try {
     const res = await fetch('https://ve.dolarapi.com/v1/dolares', {
@@ -113,7 +113,7 @@ async function fetchVenezuelaRates(): Promise<{
 
     return { oficial, paralelo, updatedAt, source: 've.dolarapi.com' };
   } finally {
-    window.clearTimeout(timeout);
+    clearTimeout(timeout);
   }
 }
 

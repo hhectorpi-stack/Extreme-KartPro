@@ -21,7 +21,43 @@ import type { AppActions, Result } from './createActions';
 /** Desde qué punto de vista se muestra la app en la presentación guiada. */
 export type PresentationView = 'invitado' | 'cliente' | StaffRole;
 
-export interface AppContextValue extends AppActions, RatesApi {
+/** Entrar y salir: con servidor pasan por la red, por eso devuelven una promesa. */
+type SessionActionName = 'loginClient' | 'loginStaff' | 'createAdminPin' | 'setRolePin' | 'logout';
+
+export interface ServerState {
+  /** La app trabaja con servidor (Supabase configurado en la compilación). */
+  enabled: boolean;
+  online: boolean;
+  /** Cambios hechos en el teléfono que el servidor todavía no confirmó. */
+  pending: number;
+  /** Ya llegaron datos del servidor en esta apertura. */
+  ready: boolean;
+  /** Teléfono verificado que todavía no tiene tarjeta de miembro. */
+  needsRegistration: boolean;
+}
+
+export interface AppContextValue extends Omit<AppActions, SessionActionName>, RatesApi {
+  loginClient: (input: { name: string; phone: string; plate?: string }) => Promise<Result<{ isNew: boolean }>>;
+  loginStaff: (input: { name: string; role: StaffRole; pin: string }) => Promise<Result>;
+  createAdminPin: (input: { name: string; pin: string; confirm: string }) => Promise<Result>;
+  setRolePin: (role: StaffRole, pin: string) => Promise<Result>;
+  logout: () => void;
+  /** Qué roles del personal tienen PIN asignado. */
+  getPinStatus: () => Promise<Record<StaffRole, boolean>>;
+  /** Con servidor: el cliente entra con un código que llega por SMS. */
+  requestClientCode: (phone: string) => Promise<Result<{ phone: string }>>;
+  verifyClientCode: (phone: string, code: string) => Promise<Result<{ needsRegistration: boolean }>>;
+  registerClient: (input: { name: string; plate?: string }) => Promise<Result>;
+
+  server: ServerState;
+  /** Aviso del servidor para mostrar una vez (cambio rechazado, sesión vencida…). */
+  serverNotice: string | null;
+  dismissServerNotice: () => void;
+  /** Hay datos del modo sin servidor guardados en este teléfono. */
+  localBackupAvailable: boolean;
+  /** Sube esos datos al servidor y reemplaza los de allí (solo quien gestiona roles). */
+  importLocalData: () => Promise<Result>;
+
   data: AppData;
   session: AuthSession;
   role: UserRole;

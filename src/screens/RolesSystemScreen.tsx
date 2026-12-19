@@ -1,22 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, Check, Database, Download, KeyRound, RefreshCw, RotateCcw, Shield, Terminal, X } from 'lucide-react';
+import { Activity, Check, Database, Download, KeyRound, RefreshCw, RotateCcw, Shield, Terminal, Upload, X } from 'lucide-react';
 import { BTN_PRIMARY, INPUT } from '../components/styles';
 import { FlashMessage } from '../components/ui';
 import { useApp } from '../context/app-context';
 import { PERMISSION_LABELS, ROLE_CONFIGS, ROLE_ORDER } from '../data/roles';
 import { useFlash } from '../hooks/useFlash';
+import { usePinStatus } from '../hooks/usePinStatus';
 import { downloadFile } from '../lib/csv';
-import { STAFF_ROLES, staffPinStatus } from '../lib/pins';
+import { STAFF_ROLES } from '../lib/pins';
 import type { StaffRole } from '../types';
 
 // ───────────── PIN del personal ─────────────
 
 const PinManager: React.FC = () => {
-  const { role, setRolePin } = useApp();
+  const { role, setRolePin, server } = useApp();
   const isAdmin = role === 'admin';
-  const [status, setStatus] = useState(staffPinStatus);
+  const { status, error, reload } = usePinStatus();
   const [editing, setEditing] = useState<StaffRole | null>(null);
   const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
   const { flash, report } = useFlash();
 
   return (
@@ -27,7 +29,9 @@ const PinManager: React.FC = () => {
       </div>
       <p className="text-[12px] text-zinc-400">
         {isAdmin
-          ? 'Asigna o cambia el PIN de cada rol. Se guarda cifrado en este dispositivo.'
+          ? server.enabled
+            ? 'Asigna o cambia el PIN de cada rol. Se guarda cifrado en el servidor y sirve en cualquier teléfono.'
+            : 'Asigna o cambia el PIN de cada rol. Se guarda cifrado en este dispositivo.'
           : 'Solo el administrador asigna o cambia PIN.'}
       </p>
       <div className="space-y-1.5">
@@ -38,8 +42,8 @@ const PinManager: React.FC = () => {
                 <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase border ${ROLE_CONFIGS[r].badgeClass}`}>
                   {ROLE_CONFIGS[r].shortLabel}
                 </span>
-                <span className={`text-[12px] ${status[r] ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {status[r] ? 'PIN asignado' : 'Sin PIN (no puede entrar)'}
+                <span className={`text-[12px] ${!status ? 'text-zinc-500' : status[r] ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {!status ? 'Consultando…' : status[r] ? 'PIN asignado' : 'Sin PIN (no puede entrar)'}
                 </span>
               </div>
               {isAdmin && editing !== r && (
@@ -50,17 +54,20 @@ const PinManager: React.FC = () => {
                   }}
                   className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[12px] font-bold shrink-0"
                 >
-                  {status[r] ? 'Cambiar' : 'Asignar'}
+                  {status?.[r] ? 'Cambiar' : 'Asignar'}
                 </button>
               )}
             </div>
             {isAdmin && editing === r && (
               <form
                 className="flex items-center gap-1.5 mt-2"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  if (report(setRolePin(r, pin), `PIN de ${ROLE_CONFIGS[r].label} guardado.`)) {
-                    setStatus(staffPinStatus());
+                  if (busy) return;
+                  setBusy(true);
+                  const res = await setRolePin(r, pin).finally(() => setBusy(false));
+                  if (report(res, `PIN de ${ROLE_CONFIGS[r].label} guardado.`)) {
+                    reload();
                     setEditing(null);
                     setPin('');
                   }
@@ -78,7 +85,7 @@ const PinManager: React.FC = () => {
                   className={`${INPUT} flex-1`}
                   autoFocus
                 />
-                <button type="submit" className={`${BTN_PRIMARY} px-3 py-2 text-[12px]`}>
+                <button type="submit" disabled={busy} className={`${BTN_PRIMARY} px-3 py-2 text-[12px]`}>
                   Guardar
                 </button>
                 <button type="button" onClick={() => setEditing(null)} className="px-2.5 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-[12px] font-bold">
@@ -89,6 +96,7 @@ const PinManager: React.FC = () => {
           </div>
         ))}
       </div>
+      {error && <p className="text-[12px] text-amber-300">{error}</p>}
       <FlashMessage flash={flash} />
     </section>
   );
@@ -155,10 +163,58 @@ const DataModeSection: React.FC = () => {
   );
 };
 
+// ───────────── Subir al servidor los datos de este teléfono ─────────────
+
+const ImportLocalSection: React.FC = () => {
+  const { importLocalData } = useApp();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { flash, report } = useFlash();
+
+  return (
+    <section className="rounded-2xl bg-[#121216] border border-sky-500/35 p-3.5 space-y-2.5">
+      <div className="flex items-center gap-2">
+        <Upload className="w-4 h-4 text-sky-300" />
+        <h2 className="text-[13.5px] font-bold text-white">Datos de antes del servidor</h2>
+      </div>
+      <p className="text-[12px] text-zinc-400">
+        Este teléfono tiene datos guardados de cuando la app funcionaba sin servidor. Puedes subirlos una vez para empezar con ellos.
+      </p>
+      {confirm ? (
+        <div className="rounded-xl bg-black/40 border border-red-500/40 p-2.5 space-y-2">
+          <p className="text-[12px] text-zinc-200">Esto reemplaza TODOS los datos del servidor por los de este teléfono. Todos los teléfonos verán el cambio. No se puede deshacer.</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const res = await importLocalData().finally(() => setBusy(false));
+                report(res, 'Datos subidos al servidor.');
+                setConfirm(false);
+              }}
+              className="py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[12px] font-bold"
+            >
+              {busy ? 'Subiendo…' : 'Sí, reemplazar'}
+            </button>
+            <button onClick={() => setConfirm(false)} className="py-2 rounded-lg bg-zinc-800 text-zinc-200 text-[12px] font-bold">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setConfirm(true)} className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[12px] font-bold">
+          Subir datos de este teléfono
+        </button>
+      )}
+      <FlashMessage flash={flash} />
+    </section>
+  );
+};
+
 // ───────────── Roles ─────────────
 
 export const RolesScreen: React.FC = () => {
-  const { role, session, can } = useApp();
+  const { role, session, can, localBackupAvailable } = useApp();
   const staffColumns = ROLE_ORDER.filter((r): r is StaffRole => r !== 'cliente');
 
   return (
@@ -176,6 +232,7 @@ export const RolesScreen: React.FC = () => {
 
       <PinManager />
       {can('canManageRoles') && <DataModeSection />}
+      {can('canManageRoles') && localBackupAvailable && <ImportLocalSection />}
 
       <div className="space-y-2">
         {ROLE_ORDER.map((rId) => {
@@ -250,7 +307,7 @@ export const RolesScreen: React.FC = () => {
 // ───────────── Sistema (desarrollador) ─────────────
 
 export const SystemScreen: React.FC = () => {
-  const { data, rates, ratesLoading, updateRatesNow, pushPermission, storageOk, today } = useApp();
+  const { data, rates, ratesLoading, updateRatesNow, pushPermission, storageOk, today, server } = useApp();
   const [showDiag, setShowDiag] = useState(false);
 
   // Tamaño aproximado de lo guardado (localStorage usa UTF-16: 2 bytes por carácter).
@@ -276,6 +333,7 @@ export const SystemScreen: React.FC = () => {
       serviceWorker: { supported: swSupported, controlling: swActive, mode: import.meta.env.PROD ? 'production' : 'development' },
       pushPermission,
       storage: { ok: storageOk, approxKb: storageKb },
+      server: { enabled: server.enabled, online: server.online, pending: server.pending, ready: server.ready },
     },
     null,
     2
@@ -308,14 +366,20 @@ export const SystemScreen: React.FC = () => {
         <div className="rounded-2xl bg-[#121216] border border-zinc-800 p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-bold uppercase">
             <Database className="w-3.5 h-3.5 text-sky-400" />
-            Datos locales
+            {server.enabled ? 'Servidor' : 'Datos locales'}
           </div>
           <div className="text-[12.5px] font-bold text-white mt-1">
             {data.clients.length} clientes · {data.bookings.length} reservas
           </div>
-          <div className={`text-[12px] ${storageOk ? 'text-zinc-400' : 'text-red-400 font-bold'}`}>
-            {storageOk ? `≈ ${storageKb} KB guardados` : 'No se pudo guardar'}
-          </div>
+          {server.enabled ? (
+            <div className={`text-[12px] ${server.online ? 'text-zinc-400' : 'text-amber-300 font-bold'}`}>
+              {server.online ? (server.pending > 0 ? `Enviando ${server.pending} cambio(s)` : 'Conectado · al día') : 'Sin conexión'}
+            </div>
+          ) : (
+            <div className={`text-[12px] ${storageOk ? 'text-zinc-400' : 'text-red-400 font-bold'}`}>
+              {storageOk ? `≈ ${storageKb} KB guardados` : 'No se pudo guardar'}
+            </div>
+          )}
         </div>
       </div>
 
