@@ -1,7 +1,8 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
 import { BottomNav } from './components/BottomNav';
+import { DemoBar } from './components/DemoBar';
 import { OverlayHost } from './components/overlays/OverlayHost';
 import { PushBanner } from './components/PushBanner';
 import { ReceiptModal } from './components/ReceiptModal';
@@ -9,6 +10,8 @@ import { SidebarDrawer } from './components/SidebarDrawer';
 import { SystemToasts } from './components/SystemToasts';
 import { useApp } from './context/app-context';
 import { AppProvider } from './context/AppProvider';
+import { isInstalledApp } from './lib/install';
+import { publicDemo } from './lib/publicDemo';
 import { BookingScreen } from './screens/BookingScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { MessagesScreen } from './screens/MessagesScreen';
@@ -76,8 +79,10 @@ const PanelCrumb: React.FC = () => {
 };
 
 const MobileShell: React.FC = () => {
-  const { activeScreen, presentation, isStaff, scannerOpen, paymentBookingId, loginOpen, session } = useApp();
+  const { activeScreen, presentation, isStaff, scannerOpen, paymentBookingId, loginOpen, session, data } = useApp();
   const Screen = SCREENS[activeScreen];
+  const [installed] = useState(isInstalledApp);
+  const demoBar = publicDemo && data.demoMode && !installed && !presentation;
 
   // Quien no entró todavía probablemente lo haga: la ventana de entrar se descarga en segundo plano.
   useEffect(() => {
@@ -87,7 +92,11 @@ const MobileShell: React.FC = () => {
   }, [session.loggedIn]);
 
   return (
-    <div className="min-h-dvh w-full bg-[#050507] flex justify-center sm:items-center sm:py-4 sm:px-4">
+    <div
+      style={demoBar ? ({ '--demo-bar': '2.75rem' } as React.CSSProperties) : undefined}
+      className="min-h-dvh w-full bg-[#050507] flex justify-center pt-[var(--demo-bar)] sm:items-center sm:pt-[calc(1rem_+_var(--demo-bar))] sm:pb-4 sm:px-4"
+    >
+      {demoBar && <DemoBar />}
       {!presentation && <PushBanner />}
       <ReceiptModal />
       {isStaff && (paymentBookingId || scannerOpen) && (
@@ -112,7 +121,7 @@ const MobileShell: React.FC = () => {
           El encabezado y la barra quedan fijos y solo se desplaza el contenido. */}
       <div
         data-app-frame
-        className="w-full h-dvh sm:h-[min(900px,calc(100dvh_-_2rem))] sm:max-w-[420px] sm:rounded-[34px] sm:border sm:border-zinc-800/90 sm:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(220,38,38,0.12)] bg-[#09090B] flex flex-col app-frame relative"
+        className="w-full h-[calc(100dvh_-_var(--demo-bar))] sm:h-[min(900px,calc(100dvh_-_2rem_-_var(--demo-bar)))] sm:max-w-[420px] sm:rounded-[34px] sm:border sm:border-zinc-800/90 sm:shadow-[0_24px_80px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(220,38,38,0.12)] bg-[#09090B] flex flex-col app-frame relative"
       >
         <AppHeader />
         <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-6">

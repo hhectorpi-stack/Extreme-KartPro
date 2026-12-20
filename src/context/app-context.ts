@@ -22,7 +22,7 @@ import type { AppActions, Result } from './createActions';
 export type PresentationView = 'invitado' | 'cliente' | StaffRole;
 
 /** Entrar y salir: con servidor pasan por la red, por eso devuelven una promesa. */
-type SessionActionName = 'loginClient' | 'loginStaff' | 'createAdminPin' | 'enterDemoAdmin' | 'setRolePin' | 'logout';
+type SessionActionName = 'loginClient' | 'loginStaff' | 'createAdminPin' | 'enterDemoAdmin' | 'enterDemoClient' | 'setRolePin' | 'logout';
 
 export interface ServerState {
   /** La app trabaja con servidor (Supabase configurado en la compilación). */
@@ -42,6 +42,8 @@ export interface AppContextValue extends Omit<AppActions, SessionActionName>, Ra
   createAdminPin: (input: { name: string; pin: string; confirm: string }) => Promise<Result>;
   /** Solo en la demo pública: cuenta de administrador de prueba, sin PIN. */
   enterDemoAdmin: () => Promise<Result>;
+  /** Solo en la demo pública: vuelve a la cuenta del cliente de ejemplo. */
+  enterDemoClient: () => Promise<Result>;
   setRolePin: (role: StaffRole, pin: string) => Promise<Result>;
   logout: () => void;
   /** Qué roles del personal tienen PIN asignado. */

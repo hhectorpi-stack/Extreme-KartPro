@@ -400,6 +400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createAdminPin: async (input: { name: string; pin: string; confirm: string }): Promise<Result> =>
           sandbox.current ? fail(TOUR_TEXT) : withReset(actions.createAdminPin)(input),
         enterDemoAdmin: async (): Promise<Result> => (sandbox.current ? fail(TOUR_TEXT) : withReset(actions.enterDemoAdmin)()),
+        enterDemoClient: async (): Promise<Result> => (sandbox.current ? fail(TOUR_TEXT) : withReset(actions.enterDemoClient)()),
         setRolePin: async (r: StaffRole, pin: string): Promise<Result> => (sandbox.current ? fail(TOUR_TEXT) : actions.setRolePin(r, pin)),
         getPinStatus: async () => staffPinStatus(),
         requestClientCode: async (): Promise<Result<{ phone: string }>> => fail('El código por SMS necesita el servidor.'),
@@ -437,6 +438,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       loginStaff: (input: { name: string; role: StaffRole; pin: string }) => staffEntry({ op: 'staffLogin', ...input }),
       createAdminPin: (input: { name: string; pin: string; confirm: string }) => staffEntry({ op: 'createAdminPin', ...input }),
       enterDemoAdmin: async (): Promise<Result> => fail('Solo está disponible en la demo.'),
+      enterDemoClient: async (): Promise<Result> => fail('Solo está disponible en la demo.'),
       setRolePin: async (r: StaffRole, pin: string): Promise<Result> => {
         if (sandbox.current) return fail(TOUR_TEXT);
         const res = await ask({ op: 'setRolePin', role: r, pin });

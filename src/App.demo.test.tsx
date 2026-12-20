@@ -88,8 +88,31 @@ describe('invitación al panel en la demo pública', () => {
     expect(session().role).toBe('cliente');
   }, 20_000);
 
-  it('en la app real no existe: ni aviso ni entrada sin PIN', async () => {
+  it('el botón de la web pasa a la cuenta admin y vuelve a la de cliente', async () => {
+    await open(true);
+    await click('Pasar a cuenta admin');
+    await pass(1000);
+    expect(session()).toMatchObject({ loggedIn: true, role: 'admin', name: 'Administrador de prueba' });
+    expect(host.textContent).toContain('Panel');
+    await click('Volver a cuenta cliente');
+    await pass(1000);
+    expect(session()).toMatchObject({ loggedIn: true, role: 'cliente', name: 'Jhonatan Gonzalez' });
+    expect(button('Pasar a cuenta admin')).toBeTruthy();
+    // Ya conoce el panel: la invitación de los 4 minutos sobra.
+    await pass(5 * MIN);
+    expect(host.textContent).not.toContain(QUESTION);
+  }, 20_000);
+
+  it('el botón no sale en la app instalada', async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('standalone'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    await open(true);
+    expect(host.textContent).toContain('Jhonatan Gonzalez');
+    expect(button('Pasar a cuenta admin')).toBeUndefined();
+  }, 20_000);
+
+  it('en la app real no existe: ni botón, ni aviso, ni entrada sin PIN', async () => {
     await open(false);
+    expect(button('Pasar a cuenta admin')).toBeUndefined();
     await pass(6 * MIN);
     expect(host.textContent).not.toContain(QUESTION);
     const { createActions } = await import('./context/createActions');
@@ -98,6 +121,7 @@ describe('invitación al panel en la demo pública', () => {
     const state = createInitialAppData(new Date());
     const actions = createActions({ getState: () => state, dispatch } as unknown as Parameters<typeof createActions>[0]);
     expect(actions.enterDemoAdmin().ok).toBe(false);
+    expect(actions.enterDemoClient().ok).toBe(false);
     expect(dispatch).not.toHaveBeenCalled();
   }, 20_000);
 });

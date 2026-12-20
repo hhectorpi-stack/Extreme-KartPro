@@ -15,6 +15,8 @@
   color-scheme: dark;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Alto de la barra de la demo web (DemoBar); en la app real siempre es 0. */
+  --demo-bar: 0px;
 }
 
 html,

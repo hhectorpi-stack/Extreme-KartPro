@@ -32,7 +32,7 @@ npm run video        # video promocional 9:16 con voz (VoiceStudio) y textos: ve
 npm run pages        # publica la demo en GitHub Pages (rama gh-pages)
 ```
 
-**Demo pública:** <https://hhectorpi-stack.github.io/Extreme-KartPro/>. Va sin servidor: cada teléfono guarda sus propios datos de demostración, así que lo que hace una persona no lo ve otra. A los 4 minutos de uso, un aviso invita a ver el panel con una cuenta de administrador de prueba, sin PIN; esa entrada solo existe en la demo. El build usa rutas relativas y sirve igual en la raíz de un dominio o en una carpeta.
+**Demo pública:** <https://hhectorpi-stack.github.io/Extreme-KartPro/>. Va sin servidor: cada teléfono guarda sus propios datos de demostración, así que lo que hace una persona no lo ve otra. Una barra fuera de la app («Pasar a cuenta admin» / «Volver a cuenta cliente») cambia a una cuenta de administrador de prueba, sin PIN, y a los 4 minutos de uso un aviso también invita a verla. Nada de eso existe en la app real, y la barra tampoco sale con la demo instalada. El build usa rutas relativas y sirve igual en la raíz de un dominio o en una carpeta.
 
 `Capturas/` tiene cuatro carpetas: `movil` (390×844), `web` (1440×900) y los 20 pasos de la presentación en `presentacion-web` y `presentacion-movil`. El script borra y rehace solo esas cuatro carpetas.
 

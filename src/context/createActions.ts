@@ -1,5 +1,5 @@
 import { REWARDS_CATALOG, STAGE_ORDER, TIME_SLOTS } from '../data/catalog';
-import { createCleanBusinessData, createDemoData } from '../data/demoData';
+import { DEMO_CLIENT_IDS, createCleanBusinessData, createDemoData } from '../data/demoData';
 import { ROLE_CONFIGS, type RolePermission } from '../data/roles';
 import { normalizeCode } from '../lib/coupons';
 import { addDaysLocal, formatHHMM, minutesOfDay, todayLocal, yearOf } from '../lib/dates';
@@ -289,6 +289,19 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
   const enterDemoAdmin = (): Result => {
     if (!publicDemo || !getState().demoMode) return fail('Solo está disponible en la demo.');
     staffLogin('Administrador de prueba', 'admin');
+    return { ok: true };
+  };
+
+  /** Demo pública: vuelve a la cuenta del cliente de ejemplo. */
+  const enterDemoClient = (): Result => {
+    const state = getState();
+    const client = state.clients.find((c) => c.id === DEMO_CLIENT_IDS.jhonatan);
+    if (!publicDemo || !state.demoMode || !client) return fail('Solo está disponible en la demo.');
+    dispatch({
+      type: 'session/login',
+      payload: { session: { loggedIn: true, name: client.name, contact: client.phone, role: 'cliente', clientId: client.id } },
+      meta: meta(),
+    });
     return { ok: true };
   };
 
@@ -839,6 +852,7 @@ export function createActions({ dispatch, getState, getRates }: ActionDeps) {
     loginStaff,
     createAdminPin,
     enterDemoAdmin,
+    enterDemoClient,
     setRolePin,
     logout,
     setDisplayCurrency,

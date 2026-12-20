@@ -50,6 +50,12 @@ export function useAdminInvite(): { show: boolean; accept: () => void; dismiss: 
     write(DONE_KEY, '1');
   }, []);
 
+  // Quien ya entró al panel (p. ej. con el botón de la demo) no necesita la invitación.
+  if (!done && isStaff) setDone(true);
+  useEffect(() => {
+    if (publicDemo && isStaff) write(DONE_KEY, '1');
+  }, [isStaff]);
+
   const accept = useCallback(() => {
     void enterDemoAdmin().then((res) => {
       if (res.ok) navigate('dashboard');
