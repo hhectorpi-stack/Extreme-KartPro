@@ -20,11 +20,16 @@ export const DemoBar: React.FC = () => {
     });
   };
 
+  const switchView = () => {
+    setPhoneView(!phoneView);
+    navigate('dashboard');
+  };
+
   return (
     <div className="fixed inset-x-0 top-0 z-30 h-[var(--demo-bar)] bg-[#141419] border-b border-zinc-800 flex justify-center">
       <div className={`w-full px-3.5 flex items-center justify-between gap-3 ${webPanel ? 'max-w-[1240px]' : 'sm:max-w-[420px]'}`}>
         {isStaff && computer ? (
-          <button onClick={() => setPhoneView(!phoneView)} className={`${BUTTON} bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-500`}>
+          <button onClick={switchView} className={`${BUTTON} bg-zinc-900 border border-zinc-700 text-zinc-100 hover:border-zinc-500`}>
             {phoneView ? 'Ver en computadora' : 'Ver en teléfono'}
           </button>
         ) : (

@@ -103,6 +103,24 @@ describe('invitación al panel en la demo pública', () => {
     expect(host.textContent).not.toContain(QUESTION);
   }, 20_000);
 
+  it('en una computadora, «Ver en teléfono» lleva al panel móvil y se puede volver', async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('min-width: 1024px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    const phonePanel = () => Array.from(host.querySelectorAll('[role="tab"]')).some((t) => t.textContent === 'Caja');
+    await open(true);
+    await click('Pasar a cuenta admin');
+    await pass(1000);
+    await click('Bitácora de cambios');
+    await pass(1000);
+    await click('Ver en teléfono');
+    await pass(1000);
+    expect(phonePanel()).toBe(true);
+    expect(button('Bitácora de cambios')).toBeUndefined();
+    await click('Ver en computadora');
+    await pass(1000);
+    expect(phonePanel()).toBe(false);
+    expect(button('Bitácora de cambios')).toBeTruthy();
+  }, 20_000);
+
   it('el botón no sale en la app instalada', async () => {
     window.matchMedia = ((query: string) => ({ matches: query.includes('standalone'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
     await open(true);
