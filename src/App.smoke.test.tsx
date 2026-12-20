@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { DEMO_CLIENT_IDS, createInitialAppData } from './data/demoData';
+import { WEB_ONLY_SCREENS, WEB_QUERY, phoneMenu, webMenu } from './data/navigation';
 import { ROLE_CONFIGS, allowedScreens } from './data/roles';
 import { TOUR_STEPS } from './presentation/tourSteps';
 import { STORE_KEY } from './state/storage';
@@ -23,12 +24,15 @@ const SESSIONS: Array<{ label: string; session: AuthSession }> = [
   })),
 ];
 
+/** Computadora (web completa) o teléfono. Cada prueba empieza en el teléfono. */
+let computer = false;
+
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   // Sin red en las pruebas: las tasas usan el respaldo guardado.
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('sin red'))));
   window.matchMedia = ((query: string) => ({
-    matches: false,
+    matches: computer && query === WEB_QUERY,
     media: query,
     onchange: null,
     addEventListener: () => undefined,
@@ -41,6 +45,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  computer = false;
   vi.restoreAllMocks();
 });
 
@@ -74,11 +79,19 @@ async function renderScreen(session: AuthSession, screen: ScreenId, patch: Parti
 
 describe('cada pantalla abre sin errores para cada rol', () => {
   for (const { label, session } of SESSIONS) {
-    const screens = [...allowedScreens(ROLE_CONFIGS[session.role])];
-    it.each(screens)(`${label}: %s`, async (screen) => {
+    const config = ROLE_CONFIGS[session.role];
+    it.each([...allowedScreens(config, undefined, false)])(`${label} en el teléfono: %s`, async (screen) => {
       const { text, errors } = await renderScreen(session, screen);
       expect(errors).toEqual([]);
       expect(text.length).toBeGreaterThan(50);
+    });
+    if (session.role === 'cliente') continue;
+    it.each([...allowedScreens(config)])(`${label} en la web: %s`, async (screen) => {
+      computer = true;
+      const { text, errors } = await renderScreen(session, screen);
+      expect(errors).toEqual([]);
+      expect(text).toContain('Presentar');
+      if (screen !== 'inicio') expect(text).not.toContain('Bienvenido a Extreme Kart Pro');
     });
   }
 });
@@ -113,6 +126,7 @@ describe('premios (apagados por defecto)', () => {
   });
 
   it.each(['operador', 'gerente', 'admin', 'developer'])('%s con premios encendidos abre todas sus pantallas', async (label) => {
+    computer = true;
     const session = sessionOf(label);
     for (const screen of allowedScreens(ROLE_CONFIGS[session.role], { rewards: true })) {
       const { errors } = await renderScreen(session, screen, { features: { rewards: true } });
@@ -121,16 +135,86 @@ describe('premios (apagados por defecto)', () => {
   });
 });
 
-describe('panel por módulos', () => {
-  it('el admin ve el panel por secciones, sin "Control total" ni ajustes manuales', async () => {
+describe('panel: sencillo en el teléfono, completo en la web', () => {
+  it('teléfono: el admin ve Resumen, Cobros y Caja, sin herramientas fuertes', async () => {
     const { text, errors } = await renderScreen(sessionOf('admin'), 'dashboard');
     expect(errors).toEqual([]);
-    for (const section of ['Operación del día', 'Negocio', 'Marketing', 'Control']) expect(text).toContain(section);
-    expect(text).toContain('Premios');
-    expect(text).not.toMatch(/Control total/i);
+    for (const label of ['Resumen', 'Cobros', 'Caja', 'Por cobrar', 'Caja de hoy', 'En la cola', 'Reservas hoy']) expect(text).toContain(label);
+    expect(text).not.toMatch(/Control total|Bitácora|Roles|Avisos emergentes|Activar premios/i);
+  });
+
+  it('teléfono: el enlace directo a una herramienta de la web vuelve al inicio', async () => {
+    for (const screen of WEB_ONLY_SCREENS) {
+      const { text, errors } = await renderScreen(sessionOf('admin'), screen);
+      expect(errors, screen).toEqual([]);
+      expect(text, screen).toContain('Bienvenido a Extreme Kart Pro');
+    }
+  });
+
+  it('teléfono: sin editar precios, cupones ni exportar; en la web sí', async () => {
+    const services = await renderScreen(sessionOf('admin'), 'servicios');
+    const ops = await renderScreen(sessionOf('admin'), 'operaciones');
+    expect(ops.text).toContain('Asistencia del personal');
+    expect(ops.text).not.toMatch(/Cupones|Alertas|CSV/);
+    computer = true;
+    const webOps = await renderScreen(sessionOf('admin'), 'operaciones');
+    for (const label of ['Cupones', 'Alertas', 'CSV']) expect(webOps.text).toContain(label);
+    const webServices = await renderScreen(sessionOf('admin'), 'servicios');
+    expect(webServices.text).not.toBe(services.text);
+  });
+
+  it('menús: el ☰ no repite la barra y el de la web tiene cada pantalla una sola vez', () => {
+    for (const role of ['operador', 'gerente', 'admin', 'developer'] as const) {
+      const config = ROLE_CONFIGS[role];
+      const bar = config.bottomNav.map((i) => i.id);
+      const menu = phoneMenu(config, allowedScreens(config, undefined, false)).map((i) => i.id);
+      expect(menu.filter((id) => bar.includes(id) || WEB_ONLY_SCREENS.has(id)), role).toEqual([]);
+      expect(bar.filter((id) => WEB_ONLY_SCREENS.has(id)), role).toEqual([]);
+      const all = allowedScreens(config, { rewards: true });
+      const web = webMenu(config, all).flatMap((g) => g.items);
+      expect(web.map((i) => i.id).sort(), role).toEqual([...all].sort());
+      expect(web.every((i) => i.label), role).toBe(true);
+    }
+  });
+
+  it('el botón atrás vuelve a la pantalla anterior y antes cierra el menú', async () => {
+    localStorage.clear();
+    localStorage.setItem(STORE_KEY, JSON.stringify({ ...createInitialAppData(new Date()), session: sessionOf('admin') }));
+    window.history.replaceState(null, '', '/');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    const press = async (find: () => Element | null | undefined) => {
+      await act(async () => (find() as HTMLElement).click());
+      await settle();
+    };
+    const back = async () => {
+      await act(async () => window.history.back());
+      await settle();
+    };
+    const here = () => host.querySelector('nav[aria-label="Navegación principal"] [aria-current="page"]')?.textContent;
+    const inBar = (label: string) => () => Array.from(host.querySelectorAll('nav[aria-label="Navegación principal"] button')).find((b) => b.textContent?.includes(label));
+    await act(async () => root.render(<App />));
+    await settle();
+    await press(inBar('Panel'));
+    await press(inBar('Clientes'));
+    expect(here()).toContain('Clientes');
+    await press(() => host.querySelector('[aria-label="Abrir menú"]'));
+    expect(host.querySelector('aside')).toBeTruthy();
+    await back();
+    expect(host.querySelector('aside')).toBeNull();
+    expect(here()).toContain('Clientes');
+    await back();
+    expect(here()).toContain('Panel');
+    await back();
+    expect(here()).toContain('Inicio');
+    await act(async () => root.unmount());
+    host.remove();
   });
 
   it('las tasas: el admin no ve ajustes manuales, el desarrollador sí', async () => {
+    computer = true;
     const admin = await renderScreen(sessionOf('admin'), 'tasas');
     expect(admin.errors).toEqual([]);
     expect(admin.text).not.toContain('Ajustes manuales');
@@ -181,10 +265,12 @@ describe('precios en reais', () => {
   });
 
   it('el admin ve el panel, clientes y caja solo en R$', async () => {
-    for (const screen of ['dashboard', 'clientes', 'operaciones'] as ScreenId[]) {
-      const { text, errors } = await renderScreen(sessionOf('admin'), screen);
-      expect(errors, screen).toEqual([]);
-      expect(text, screen).not.toMatch(OTHER_CURRENCY);
+    for (computer of [false, true]) {
+      for (const screen of ['dashboard', 'clientes', 'operaciones'] as ScreenId[]) {
+        const { text, errors } = await renderScreen(sessionOf('admin'), screen);
+        expect(errors, screen).toEqual([]);
+        expect(text, screen).not.toMatch(OTHER_CURRENCY);
+      }
     }
   });
 

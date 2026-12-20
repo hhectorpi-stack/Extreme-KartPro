@@ -35,4 +35,5 @@ export const SCREEN_ICONS: Record<ScreenId, React.ComponentType<{ className?: st
   bitacora: IconHistory,
   operaciones: IconWallet,
   avisos: IconMegaphone,
+  premios: IconGift,
 };

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_CLIENT_IDS, createInitialAppData } from '../data/demoData';
+import { WEB_ONLY_PERMISSIONS, WEB_QUERY } from '../data/navigation';
 import { ROLE_CONFIGS, allowedScreens, type RolePermission } from '../data/roles';
 import { useAlertScheduler } from '../hooks/useAlertScheduler';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useNotifications } from '../hooks/useNotifications';
 import { useRates, useServerRates, type RatesOptions, type ServerRatesBridge } from '../hooks/useRates';
 import { resetPresentationSeen } from '../hooks/useStampTimeline';
@@ -43,7 +45,7 @@ const useRatesImpl: (opts: RatesOptions) => ReturnType<typeof useRates> = server
 
 const SCREEN_IDS: ReadonlySet<string> = new Set<ScreenId>([
   'inicio', 'servicios', 'reservas', 'fidelidad', 'mensajes', 'cola', 'tienda',
-  'dashboard', 'clientes', 'tasas', 'roles', 'sistema', 'bitacora', 'operaciones', 'avisos',
+  'dashboard', 'clientes', 'tasas', 'roles', 'sistema', 'bitacora', 'operaciones', 'avisos', 'premios',
 ]);
 
 const OFFLINE_TEXT = 'Sin conexión con el servidor. Revisa tu internet e intenta de nuevo.';
@@ -271,14 +273,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const role = session.role;
   const roleConfig = ROLE_CONFIGS[role];
   const isStaff = isStaffSession(session);
-  const can = useCallback(
+  /** Lo que el rol puede hacer, sin importar dónde esté. */
+  const permitted = useCallback(
     (p: keyof RolePermission) => isStaffSession(session) && ROLE_CONFIGS[session.role].permissions[p],
     [session]
+  );
+  // El teléfono lleva lo de todos los días; la presentación muestra todo, con el marco del teléfono.
+  const [phoneView, setPhoneView] = useState(false);
+  const desktop = useMediaQuery(WEB_QUERY) && !phoneView;
+  const webPanel = isStaff && desktop && !presentation;
+  const fullTools = !isStaff || desktop || presentation;
+  const can = useCallback(
+    (p: keyof RolePermission) => permitted(p) && (fullTools || !WEB_ONLY_PERMISSIONS.has(p)),
+    [permitted, fullTools]
   );
   const me = useMemo(() => currentClient(state), [state]);
 
   // Navegación: solo pantallas permitidas para el rol actual.
-  const allowed = useMemo(() => allowedScreens(roleConfig, state.features), [roleConfig, state.features]);
+  const allowed = useMemo(() => allowedScreens(roleConfig, state.features, fullTools), [roleConfig, state.features, fullTools]);
   const [requestedScreen, setRequestedScreen] = useState<ScreenId>(() => screenFromUrl() ?? roleConfig.defaultScreen);
   const activeScreen: ScreenId = allowed.has(requestedScreen) ? requestedScreen : roleConfig.defaultScreen;
   useEffect(() => {
@@ -291,17 +303,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [receiptBookingId, setReceiptBookingId] = useState<string | null>(null);
   const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
   const [preselectedServiceId, setPreselectedServiceId] = useState<string | null>(null);
+
+  // Botón atrás (Android y navegador): primero cierra lo que esté encima; si no hay nada, vuelve a la pantalla anterior.
+  const currentScreen = useRef(activeScreen);
+  const somethingOpen = useRef(false);
+  useEffect(() => {
+    currentScreen.current = activeScreen;
+    somethingOpen.current = sidebarOpen || loginOpen || scannerOpen || !!receiptBookingId || !!paymentBookingId;
+  });
+  useEffect(() => {
+    const onBack = (e: PopStateEvent) => {
+      if (sandbox.current) return;
+      if (somethingOpen.current) {
+        window.history.pushState({ screen: currentScreen.current }, '');
+        setSidebarOpen(false);
+        setLoginOpen(false);
+        setScannerOpen(false);
+        setReceiptBookingId(null);
+        setPaymentBookingId(null);
+        return;
+      }
+      const screen = (e.state as { screen?: string } | null)?.screen;
+      setRequestedScreen(screen && SCREEN_IDS.has(screen) ? (screen as ScreenId) : 'inicio');
+    };
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, []);
   const [cart, setCart] = useState<StoreCartItem[]>([]);
 
   const navigate = useCallback((screen: ScreenId) => {
+    // Cada pantalla deja su huella en el historial: el botón atrás vuelve a la anterior.
+    if (!sandbox.current && screen !== currentScreen.current) window.history.pushState({ screen }, '');
     setRequestedScreen(screen);
     setSidebarOpen(false);
   }, []);
 
-  const goToBookingWithService = useCallback((serviceId: string) => {
-    setPreselectedServiceId(serviceId);
-    setRequestedScreen('reservas');
-  }, []);
+  const goToBookingWithService = useCallback(
+    (serviceId: string) => {
+      setPreselectedServiceId(serviceId);
+      navigate('reservas');
+    },
+    [navigate]
+  );
   const clearPreselectedService = useCallback(() => setPreselectedServiceId(null), []);
 
   /** Al entrar o salir: menú cerrado, modales cerrados, carrito vacío y pantalla inicial del rol. */
@@ -643,7 +686,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const unreadCount = useMemo(() => messages.filter((m) => !m.read).length, [messages]);
   const viewerKey = `${presentation ? 'tour:' : ''}${session.role}:${session.clientId ?? '-'}:${session.loggedIn}:${state.demoMode}`;
   const { banner, dismissBanner } = useNotifications(messages, viewerKey);
-  useAlertScheduler(!serverEnabled && can('canRunAlerts'), actions.runDueAlerts);
+  useAlertScheduler(!serverEnabled && permitted('canRunAlerts'), actions.runDueAlerts);
 
   const [pushPermission, setPushPermission] = useState<PushPermissionState>(getPushPermission);
   const enablePush = useCallback(async () => {
@@ -690,6 +733,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       messages,
       unreadCount,
       storageOk,
+      webPanel,
+      fullTools,
+      phoneView,
+      setPhoneView,
       activeScreen,
       screens: allowed,
       navigate,
@@ -726,7 +773,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [
       businessActions, sessionActions, ratesApi, server, serverNotice, dismissServerNotice, localBackupAvailable,
       importLocalData, state, session, role, roleConfig, isStaff, can, me, today, nowMinutes, messages, unreadCount,
-      storageOk, activeScreen, allowed, navigate, sidebarOpen, loginOpen, scannerOpen, receiptBookingId,
+      storageOk, webPanel, fullTools, phoneView, activeScreen, allowed, navigate, sidebarOpen, loginOpen, scannerOpen, receiptBookingId,
       paymentBookingId, preselectedServiceId, goToBookingWithService, clearPreselectedService, banner, dismissBanner,
       pushPermission, enablePush, cart, cartCount, addToCart, updateCartQty, clearCart, checkoutCart, overlayPreview,
       presentation, startPresentation, endPresentation, presentAs,

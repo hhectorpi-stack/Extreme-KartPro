@@ -3,6 +3,7 @@ import { ChevronRight, LogIn, LogOut, X } from 'lucide-react';
 import { useApp } from '../context/app-context';
 import { IconPresentation, IconScan } from './icons/PremiumIcons';
 import { SCREEN_ICONS } from './screenIcons';
+import { phoneMenu } from '../data/navigation';
 import { assetUrl } from '../lib/assetUrl';
 
 export const SidebarDrawer: React.FC = () => {
@@ -24,7 +25,10 @@ export const SidebarDrawer: React.FC = () => {
     startPresentation,
     presentation,
     screens,
+    fullTools,
   } = useApp();
+  // El personal ve aquí solo lo que no está en la barra de abajo; el cliente, todo.
+  const items = isStaff ? phoneMenu(roleConfig, screens) : roleConfig.sidebarScreens.filter(({ id }) => screens.has(id));
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -86,7 +90,7 @@ export const SidebarDrawer: React.FC = () => {
 
         <nav className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-4" aria-label="Secciones">
           <div className="space-y-1">
-            {roleConfig.sidebarScreens.filter(({ id }) => screens.has(id)).map(({ id, label }) => {
+            {items.map(({ id, label }) => {
               const Icon = SCREEN_ICONS[id];
               const active = activeScreen === id;
               const badge = id === 'mensajes' ? unreadCount : id === 'tienda' ? cartCount : 0;
@@ -95,7 +99,7 @@ export const SidebarDrawer: React.FC = () => {
                   key={id}
                   onClick={() => navigate(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
+                  className={`w-full flex items-center justify-between gap-2 px-3 ${isStaff ? 'py-3.5 text-[14px]' : 'py-2.5 text-[13px]'} rounded-xl font-medium transition-all ${
                     active ? 'bg-red-600/20 text-white border border-red-500/40' : 'text-zinc-300 hover:bg-zinc-900 border border-transparent'
                   }`}
                 >
@@ -114,6 +118,9 @@ export const SidebarDrawer: React.FC = () => {
           </div>
 
           <div className="space-y-2">
+            {!fullTools && roleConfig.permissions.canViewDashboard && (
+              <p className="px-3 pb-1 text-[12px] leading-snug text-zinc-500">Para precios, tasas y ajustes, entra desde una computadora.</p>
+            )}
             {session.loggedIn && !presentation && (
               <button
                 onClick={startPresentation}

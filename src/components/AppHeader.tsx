@@ -3,34 +3,38 @@ import { useApp } from '../context/app-context';
 import { IconBell, IconMenu } from './icons/PremiumIcons';
 
 export const AppHeader: React.FC = () => {
-  const { role, roleConfig, unreadCount, navigate, setSidebarOpen, storageOk, server, presentation } = useApp();
+  const { role, roleConfig, unreadCount, navigate, setSidebarOpen, storageOk, server, presentation, webPanel } = useApp();
   const offline = server.enabled && !presentation && !server.online;
 
   return (
     <header className="relative z-30 shrink-0 bg-[#09090B]/95 backdrop-blur-md border-b border-zinc-800/80 px-3 pt-[calc(0.6rem+var(--safe-top))] pb-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            data-tour="menu-button"
-            aria-label="Abrir menú"
-            className="h-9 w-9 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-red-500/45 flex items-center justify-center text-zinc-200 shrink-0 transition-colors"
-          >
-            <IconMenu className="w-[18px] h-[18px]" />
-          </button>
+          {!webPanel && (
+            <button
+              onClick={() => setSidebarOpen(true)}
+              data-tour="menu-button"
+              aria-label="Abrir menú"
+              className="h-9 w-9 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-red-500/45 flex items-center justify-center text-zinc-200 shrink-0 transition-colors"
+            >
+              <IconMenu className="w-[18px] h-[18px]" />
+            </button>
+          )}
 
           <button
             onClick={() => navigate(roleConfig.defaultScreen)}
             aria-label="Ir al inicio"
             className="min-w-0 text-left active:opacity-80 transition-opacity"
           >
-            <span className="block font-display font-bold italic text-[14px] leading-none tracking-wide text-zinc-100 truncate">
-              EXTREME KART <span className="text-red-500">PRO</span>
-            </span>
+            {!webPanel && (
+              <span className="block font-display font-bold italic text-[14px] leading-none tracking-wide text-zinc-100 truncate">
+                EXTREME KART <span className="text-red-500">PRO</span>
+              </span>
+            )}
             {role === 'cliente' ? (
               <span className="block text-[10.5px] uppercase tracking-[0.14em] text-zinc-400 truncate mt-1">De la mano de Dios</span>
             ) : (
-              <span className={`inline-block text-[10.5px] font-bold uppercase tracking-wider px-1.5 py-px rounded border mt-1 ${roleConfig.badgeClass}`}>
+              <span className={`inline-block text-[10.5px] font-bold uppercase tracking-wider px-1.5 py-px rounded border ${webPanel ? '' : 'mt-1'} ${roleConfig.badgeClass}`}>
                 {roleConfig.label}
               </span>
             )}

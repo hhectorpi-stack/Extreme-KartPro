@@ -16,7 +16,8 @@ export type ScreenId =
   | 'sistema'
   | 'bitacora'
   | 'operaciones'
-  | 'avisos';
+  | 'avisos'
+  | 'premios';
 
 export type CurrencyCode = 'BRL' | 'USD' | 'VES';
 

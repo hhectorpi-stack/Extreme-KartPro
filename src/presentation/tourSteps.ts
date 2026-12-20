@@ -179,10 +179,10 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'panel',
     view: 'admin',
     screen: 'dashboard',
-    target: 'panel-modules',
-    title: 'Panel por módulos',
-    why: 'Arriba, una cinta con los números del día que se desliza sola. Debajo, los módulos agrupados en Operación, Negocio, Marketing y Control; cada uno abre su pantalla con submódulos.',
-    what: 'Toca un módulo para entrar y «← Panel» para volver. «Premios» está listo pero apagado: se enciende desde aquí cuando el negocio quiera.',
+    target: 'panel-summary',
+    title: 'Un panel sencillo',
+    why: 'El panel del teléfono lleva lo de todos los días en tres pestañas: Resumen, Cobros y Caja. Las herramientas fuertes (precios, tasas, cupones, avisos, bitácora y roles) están en la web, desde una computadora.',
+    what: 'Toca un número para ir directo a su módulo y «← Panel» para volver. Lo que no está en la barra de abajo está en el menú ☰.',
   },
   {
     id: 'cobros',
@@ -242,7 +242,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'rates',
     title: 'Tasas del día',
     why: 'Toda la app muestra los precios en reales. Al cobrar, si el cliente paga en $ o Bs., caja ve el monto con la tasa del día, que llega sola de las APIs.',
-    what: 'El administrador consulta y convierte montos. Los ajustes manuales (divisor y tasas fijas) quedan solo para el desarrollador.',
+    what: 'Solo en la web: el administrador consulta y convierte montos. Los ajustes manuales (divisor y tasas fijas) quedan solo para el desarrollador.',
   },
   {
     id: 'avisos',
@@ -251,7 +251,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'overlay-form',
     title: 'Avisos emergentes',
     why: 'Promociones o noticias que aparecen al abrir la app: una imagen (con enlace opcional) o un texto. Hasta 3 a la vez.',
-    what: 'Elige imagen o texto, para quién es (clientes, personal o todos) y cómo entra (zoom, desde abajo o giro). Revisa la «Vista previa» y publica.',
+    what: 'Solo en la web: elige imagen o texto, para quién es (clientes, personal o todos) y cómo entra (zoom, desde abajo o giro). Revisa la «Vista previa» y publica.',
   },
   {
     id: 'avisos-cliente',
@@ -287,7 +287,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'audit',
     title: 'Todo queda registrado',
     why: 'Pagos, cambios de precio, cupones, avisos y cierres de caja quedan con fecha, hora, quién lo hizo y qué cambió.',
-    what: 'Filtra la bitácora o expórtala a Excel (CSV). Arriba verás el pago y los avisos de esta misma presentación.',
+    what: 'Solo en la web: filtra la bitácora o expórtala a Excel (CSV). Arriba verás el pago y los avisos de esta misma presentación.',
   },
   {
     id: 'cierre',

@@ -1,4 +1,5 @@
 import type { ScreenId, UserRole } from '../types';
+import { WEB_ONLY_SCREENS } from './navigation';
 
 export interface RolePermission {
   canViewRates: boolean;
@@ -233,6 +234,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       { id: 'tasas', label: 'Tasas del día' },
       { id: 'servicios', label: 'Menú de servicios' },
       { id: 'avisos', label: 'Avisos emergentes' },
+      { id: 'premios', label: 'Activar premios' },
       { id: 'fidelidad', label: 'Premios' },
       { id: 'mensajes', label: 'Mensajes' },
       { id: 'bitacora', label: 'Bitácora de cambios' },
@@ -276,7 +278,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       { id: 'cola', label: 'Cola' },
       { id: 'dashboard', label: 'Panel' },
       { id: 'clientes', label: 'Clientes' },
-      { id: 'sistema', label: 'Sistema' },
+      { id: 'tienda', label: 'Tienda' },
     ],
     sidebarScreens: [
       { id: 'inicio', label: 'Inicio' },
@@ -289,6 +291,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
       { id: 'tasas', label: 'Tasas y APIs' },
       { id: 'servicios', label: 'Menú de servicios' },
       { id: 'avisos', label: 'Avisos emergentes' },
+      { id: 'premios', label: 'Activar premios' },
       { id: 'fidelidad', label: 'Premios' },
       { id: 'mensajes', label: 'Mensajes' },
       { id: 'bitacora', label: 'Bitácora de cambios' },
@@ -353,9 +356,10 @@ export function isStaffRole(role: UserRole): boolean {
 
 /**
  * Pantallas a las que el rol puede navegar (barra inferior + menú lateral).
- * «Premios» solo existe mientras esa función esté encendida.
+ * «Premios» solo existe mientras esa función esté encendida. Sin `fullTools` (personal en el teléfono)
+ * quedan fuera las herramientas que son solo de la web.
  */
-export function allowedScreens(config: RoleConfig, features: ScreenFeatures = { rewards: false }): Set<ScreenId> {
+export function allowedScreens(config: RoleConfig, features: ScreenFeatures = { rewards: false }, fullTools = true): Set<ScreenId> {
   const ids = [...config.bottomNav, ...config.sidebarScreens].map((item) => item.id);
-  return new Set(ids.filter((id) => id !== 'fidelidad' || features.rewards));
+  return new Set(ids.filter((id) => (id !== 'fidelidad' || features.rewards) && (fullTools || !WEB_ONLY_SCREENS.has(id))));
 }

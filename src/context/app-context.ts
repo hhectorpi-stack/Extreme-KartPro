@@ -78,6 +78,14 @@ export interface AppContextValue extends Omit<AppActions, SessionActionName>, Ra
   unreadCount: number;
   storageOk: boolean;
 
+  /** Personal en la web de computadora: menú lateral fijo y pantalla ancha. */
+  webPanel: boolean;
+  /** Falso para el personal en el teléfono: las herramientas fuertes son solo de la web. */
+  fullTools: boolean;
+  /** Demo en una computadora: ver el panel como en el teléfono. */
+  phoneView: boolean;
+  setPhoneView: (on: boolean) => void;
+
   activeScreen: ScreenId;
   /** Pantallas que puede abrir quien usa la app (según rol y funciones encendidas). */
   screens: ReadonlySet<ScreenId>;

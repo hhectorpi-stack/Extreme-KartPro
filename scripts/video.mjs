@@ -194,8 +194,8 @@ const SCENES = [
     open: { view: 'admin', screen: 'dashboard' },
     ms: 2200,
     act: async (c) => {
-      await c.wait(500);
-      await c.scroll(520, 1800);
+      await c.wait(900);
+      await c.tap({ text: 'Cobros' });
     },
   },
   {
@@ -239,20 +239,19 @@ const SCENES = [
     title: 'Tasas automáticas',
     voz: '¿Las tasas del día? ¡Se actualizan solas!',
     sub: 'Dólar VEN y Dólar BRL en vivo',
-    open: { view: 'admin', screen: 'tasas' },
+    // «Tasas del día» es solo de la web: en el teléfono la tasa se ve en la cinta del Panel y al cobrar.
+    open: { view: 'admin', screen: 'dashboard' },
     ms: 2200,
-    act: async (c) => {
-      await c.wait(450);
-      await c.scroll(380, 1500);
-    },
   },
   {
     title: 'Todo queda registrado',
     voz: '¡Y cada movimiento, queda registrado!',
     sub: 'Caja, cupones y bitácora con quién y cuándo',
-    open: { view: 'admin', screen: 'operaciones' },
+    open: { view: 'admin', screen: 'dashboard' },
     ms: 2200,
     act: async (c) => {
+      await c.wait(300);
+      await c.tap({ text: 'Caja' });
       await c.wait(450);
       await c.scroll(480, 1500);
     },

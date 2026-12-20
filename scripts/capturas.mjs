@@ -3,7 +3,8 @@
 // Uso:
 //   npm run build
 //   npm run preview            (en otra terminal; sirve en http://localhost:4173)
-//   npm run capturas           (o: node scripts/capturas.mjs [url] [carpeta])
+//   npm run capturas           (o: node scripts/capturas.mjs [url] [carpeta] [partes])
+//                              partes: movil,web,presentacion-web,presentacion-movil (todas si se omite)
 //
 // Usa Chrome o Edge ya instalados (variable CHROME_PATH para otro navegador).
 import { mkdirSync, rmSync } from 'node:fs';
@@ -13,6 +14,8 @@ import { findBrowser } from './browser.mjs';
 
 const BASE = (process.argv[2] ?? 'http://localhost:4173').replace(/\/$/, '');
 const OUT = resolve(process.argv[3] ?? 'Capturas');
+const ALL_PARTS = ['movil', 'web', 'presentacion-web', 'presentacion-movil'];
+const PARTS = process.argv[4]?.split(',') ?? ALL_PARTS;
 const STORE_KEY = 'ekp_app_state_v5';
 const SEEN_KEY = 'ekp_card_seen_v1';
 
@@ -143,19 +146,22 @@ const SCREENS = [
   { name: '08-cliente-servicios', view: 'cliente', screen: 'servicios' },
   { name: '09-operador-cola-y-bahias', view: 'operador', screen: 'cola' },
   { name: '10-admin-inicio', view: 'admin', screen: 'inicio' },
-  { name: '10b-admin-panel-por-modulos', view: 'admin', screen: 'dashboard' },
+  { name: '10b-admin-panel', view: 'admin', screen: 'dashboard' },
+  { name: '10c-operador-panel', view: 'operador', screen: 'dashboard' },
   { name: '12-admin-caja-y-cupones', view: 'admin', screen: 'operaciones' },
   { name: '13-admin-clientes', view: 'admin', screen: 'clientes' },
-  { name: '14-admin-tasas-del-dia', view: 'admin', screen: 'tasas' },
-  { name: '14b-desarrollador-tasas-ajustes-manuales', view: 'developer', screen: 'tasas' },
-  { name: '15-admin-avisos-emergentes', view: 'admin', screen: 'avisos' },
-  { name: '17-admin-bitacora', view: 'admin', screen: 'bitacora' },
-  { name: '18-desarrollador-roles-y-permisos', view: 'developer', screen: 'roles' },
-  { name: '19-desarrollador-sistema', view: 'developer', screen: 'sistema' },
+  // Herramientas fuertes: solo existen en la web.
+  { name: '14-admin-tasas-del-dia', view: 'admin', screen: 'tasas', web: true },
+  { name: '14b-desarrollador-tasas-ajustes-manuales', view: 'developer', screen: 'tasas', web: true },
+  { name: '15-admin-avisos-emergentes', view: 'admin', screen: 'avisos', web: true },
+  { name: '11c-admin-activar-premios', view: 'admin', screen: 'premios', web: true },
+  { name: '17-admin-bitacora', view: 'admin', screen: 'bitacora', web: true },
+  { name: '18-desarrollador-roles-y-permisos', view: 'developer', screen: 'roles', web: true },
+  { name: '19-desarrollador-sistema', view: 'developer', screen: 'sistema', web: true },
 ];
 
 async function captureScreens(page, dir) {
-  for (const s of SCREENS) {
+  for (const s of SCREENS.filter((x) => !x.web || dir === 'web')) {
     await open(page, s);
     await shot(page, dir, s.name);
   }
@@ -164,12 +170,6 @@ async function captureScreens(page, dir) {
   await open(page, { view: 'cliente', screen: 'reservas' });
   await scrollTo(page, '[data-tour="booking-summary"]');
   await shot(page, dir, '04b-cliente-reservar-resumen');
-
-  // Panel completo (todas las secciones, desplazado hasta Control).
-  await open(page, { view: 'admin', screen: 'dashboard' });
-  await page.evaluate(() => document.querySelector('main')?.scrollTo({ top: 99999 }));
-  await sleep(400);
-  await shot(page, dir, '10c-admin-panel-control');
 
   // Cobros: el módulo y la confirmación (lo único que suma sello).
   await open(page, { view: 'admin', screen: 'dashboard' });
@@ -181,15 +181,6 @@ async function captureScreens(page, dir) {
   await clickText(page, 'Pago Móvil Bs.');
   await settle(page, 300);
   await shot(page, dir, '11b-admin-confirmar-pago-en-bolivares');
-
-  // Premios: el interruptor (hoy apagado).
-  await open(page, { view: 'admin', screen: 'dashboard' });
-  await page.evaluate(() => {
-    const row = Array.from(document.querySelectorAll('[data-tour="panel-modules"] button')).find((b) => b.textContent?.includes('Premios'));
-    row?.click();
-  });
-  await settle(page, 500);
-  await shot(page, dir, '11c-admin-modulo-premios');
 
   // Avisos emergentes como los ve el cliente (3 apilados).
   await open(page, { view: 'cliente', screen: 'inicio', overlays: true });
@@ -203,7 +194,12 @@ async function captureScreens(page, dir) {
   await open(page, { view: 'cliente', screen: 'inicio', seen: 'one-less' });
   await shot(page, dir, '02b-cliente-sello-nuevo');
 
-  // Menú lateral del administrador.
+  if (dir === 'web') return; // en la web el menú siempre está a la vista
+  // Caja y menú del administrador en el teléfono.
+  await open(page, { view: 'admin', screen: 'dashboard' });
+  await clickText(page, 'Caja', '[role="tab"]');
+  await settle(page, 500);
+  await shot(page, dir, '12b-admin-panel-caja');
   await open(page, { view: 'admin', screen: 'dashboard' });
   await page.click('[data-tour="menu-button"]');
   await settle(page, 400);
@@ -240,7 +236,9 @@ async function capturePresentation(page, dir, only) {
 }
 
 async function main() {
-  for (const dir of ['movil', 'web', 'presentacion-web', 'presentacion-movil']) {
+  const unknown = PARTS.filter((p) => !ALL_PARTS.includes(p));
+  if (unknown.length) throw new Error(`Parte desconocida: ${unknown.join(', ')}. Usa: ${ALL_PARTS.join(', ')}`);
+  for (const dir of PARTS) {
     rmSync(join(OUT, dir), { recursive: true, force: true });
     mkdirSync(join(OUT, dir), { recursive: true });
   }
@@ -257,21 +255,13 @@ async function main() {
     // Notificaciones y sonidos fuera.
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
 
-    console.log('Móvil (390×844):');
-    await page.setViewport(MOBILE);
-    await captureScreens(page, 'movil');
-
-    console.log('Web (1440×900):');
-    await page.setViewport(DESKTOP);
-    await captureScreens(page, 'web');
-
-    console.log('Presentación en la web:');
-    await page.setViewport(DESKTOP);
-    await capturePresentation(page, 'presentacion-web');
-
-    console.log('Presentación en el teléfono:');
-    await page.setViewport(MOBILE);
-    await capturePresentation(page, 'presentacion-movil');
+    for (const part of PARTS) {
+      const phone = part.endsWith('movil');
+      console.log(`${part} (${phone ? '390×844' : '1440×900'}):`);
+      await page.setViewport(phone ? MOBILE : DESKTOP);
+      if (part.startsWith('presentacion')) await capturePresentation(page, part);
+      else await captureScreens(page, part);
+    }
   } finally {
     await browser.close();
   }

@@ -63,10 +63,11 @@ npm run pages        # publica la demo en GitHub Pages (rama gh-pages)
 | Admin | Todo, incluido **confirmar pagos** (lo único que suma sellos), cupones, tasas, avisos, premios, PIN del personal, bitácora |
 | Desarrollador | Como admin, **sin** confirmar pagos, + **ajustes manuales de tasas** + consola técnica |
 
-- **Panel por módulos:** una cinta con los datos del día que se desliza, una barra de cobros pendientes y módulos agrupados en *Operación del día*, *Negocio*, *Marketing* y *Control*. Cada fila muestra su estado en una línea que se desliza si no cabe. Los módulos internos (Cobros, Premios) y las pantallas abiertas desde el Panel tienen «← Panel» para volver.
+- **Panel en el teléfono:** sencillo, con lo de todos los días. Tres pestañas (*Resumen*, *Cobros* y *Caja*, según el rol), números que llevan a su módulo y accesos rápidos. El menú ☰ solo muestra lo que no está en la barra de abajo. El botón atrás vuelve a la pantalla anterior.
+- **Herramientas fuertes, solo en la web:** tasas, editar precios y productos, cupones, alertas, descuento de cumpleaños, avisos emergentes, activar premios, bitácora, roles y sistema. En una computadora (1024 px o más) el personal trabaja a lo ancho, con menú lateral por grupos. El reparto está en `src/data/navigation.ts`. En la demo, «Ver en teléfono» enseña el panel móvil desde la computadora.
 - **Cobros:** el administrador elige ahí cómo pagó el cliente (Pix, efectivo, Zelle, Pago Móvil…) al confirmar; si es en $ o Bs., ve el monto a cobrar en esa moneda.
 - **Clientes:** un solo listado; los filtros *Morosos* y *Al día* separan a quién debe.
-- **Premios:** función **apagada por defecto**. Admin o desarrollador la encienden en *Panel → Premios*; mientras está apagada, los clientes no ven la pantalla de premios ni puntos (la tarjeta de sellos sigue igual).
+- **Premios:** función **apagada por defecto**. Admin o desarrollador la encienden en la web, en *Activar premios*; mientras está apagada, los clientes no ven la pantalla de premios ni puntos (la tarjeta de sellos sigue igual).
 - **Tasas:** se actualizan solas desde las APIs. Solo el desarrollador puede fijar valores a mano.
 - **Avisos emergentes:** admin y desarrollador publican hasta 3 a la vez (imagen con enlace o texto). Entran animados y apilados; cada uno tiene su X dentro de la imagen y también se cierran tocando afuera. Un aviso cerrado no vuelve a salir en ese teléfono.
 
@@ -76,7 +77,7 @@ npm run pages        # publica la demo en GitHub Pages (rama gh-pages)
 
 ### Presentación guiada
 
-Recorrido de 20 pasos para mostrar la app al dueño y a los socios, con datos de ejemplo que **no tocan los datos reales** (al salir todo vuelve como estaba). Se abre con sesión iniciada desde el inicio del personal, el menú lateral o *Panel → Presentación guiada*, o con el enlace `?presentacion=1`. En la web la explicación va al costado del teléfono; en el teléfono va arriba o abajo. Teclas: flechas para avanzar o volver, Esc para salir.
+Recorrido de 20 pasos para mostrar la app al dueño y a los socios, con datos de ejemplo que **no tocan los datos reales** (al salir todo vuelve como estaba). Se abre con sesión iniciada desde el inicio del personal, el menú, o con el enlace `?presentacion=1`. En la web la explicación va al costado del teléfono; en el teléfono va arriba o abajo. Teclas: flechas para avanzar o volver, Esc para salir.
 
 ### Avisos del sistema (toasts)
 
@@ -91,7 +92,7 @@ src/
   context/      AppProvider (estado, navegación, carrito) y createActions (validación de cada acción)
   lib/          lógica pura: precios, cupones, sellos, cola, fechas locales, IDs, CSV, SHA-256, PIN
   components/   UI compartida; card/ = tarjeta de miembro, icons/ = iconos SVG, overlays/ = avisos emergentes
-  screens/      una pantalla por sección (AdminDashboardScreen = Panel por módulos)
+  screens/      una pantalla por sección (panel/ = Panel del personal; operaciones/ = caja, cupones, asistencia y alertas)
   presentation/ pasos y guía de la presentación
   services/     tasas, notificaciones y actualización del Service Worker (swUpdate.ts)
   hooks/        tasas, notificaciones, alertas automáticas, animación de sellos
